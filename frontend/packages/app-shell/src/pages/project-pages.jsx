@@ -342,7 +342,7 @@ export function ProjectsPage({ ctx }) {
                           <div className="project-card-foot">
                             <span>负责人 {project.owner || '未分配'}</span>
                             <span>·</span>
-                            <span>{String(project.updated_at || '').slice(0, 10)}</span>
+                            <span className="project-card-date">{String(project.updated_at || '').slice(0, 10)}</span>
                             <Button variant="secondary" disabled={isCurrentProject || Boolean(projectSwitchingKey)} onClick={() => void handleSetCurrentProject(project)}>{isCurrentProject ? '当前项目' : projectSwitchingKey === project.key ? '切换中…' : '设为当前项目'}</Button>
                           </div>
                         </article>
