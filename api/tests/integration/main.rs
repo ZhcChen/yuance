@@ -26,3 +26,4 @@ mod support;
 mod system_management_flow;
 mod web_app_shell_flow;
 mod work_item_draft_attachments_flow;
+mod work_item_list_sort_flow;

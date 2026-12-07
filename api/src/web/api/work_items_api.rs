@@ -238,7 +238,8 @@ pub async fn get_work_item_list_view(
     let mut filter = projects::WorkItemListFilter {
         item_type: Some(item_type.to_string()),
         project_key: project.project_key.clone(),
-        sort_by: "updated_desc".to_string(),
+        // 需求 / 任务 / Bug 列表默认按创建时间倒序，新建的工作项排在最前。
+        sort_by: "created_desc".to_string(),
         ..projects::WorkItemListFilter::default()
     };
     if !query.q.trim().is_empty() {
@@ -2277,7 +2278,7 @@ pub(super) fn work_item_list_filter_payload(
         assignee_username: filter.assignee_username,
         cycle_id: filter.cycle_id,
         sort: if filter.sort_by.trim().is_empty() {
-            "updated_desc".to_string()
+            "created_desc".to_string()
         } else {
             filter.sort_by
         },

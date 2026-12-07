@@ -5145,9 +5145,8 @@ export function SharedApp({ services }) {
                 </FilterField>
                 <FilterField id="work-item-filter-sort" label="排序">
                   <Select name="sort" defaultValue={workItemPage?.filters.sort ?? route.sort}>
-                    <option value="">最近更新</option>
-                    <option value="updated_desc">最近更新</option>
                     <option value="created_desc">最近创建</option>
+                    <option value="updated_desc">最近更新</option>
                     <option value="priority_desc">优先级从高到低</option>
                     <option value="due_date_asc">截止日期最近</option>
                   </Select>
