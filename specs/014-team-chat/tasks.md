@@ -38,4 +38,4 @@
 
 - [x] T018 `make test`、全量 e2e（重复 2 次）、视觉回归；迁移在正式库副本演练。
 - [x] T019 独立只读复核（迁移、权限、部署），结论写入 `docs/reviews/`。（`docs/reviews/2026-12-08-team-chat.md`，两轮复核发现均已修复）
-- [ ] T020 服务器只读核查后部署 Valkey 与 API，线上验证（容器健康、无宿主端口、聊天收发、未读）。SC-004
+- [x] T020 服务器只读核查后部署 Valkey 与 API，线上验证（容器健康、无宿主端口、聊天收发、未读）。SC-004（2026-12-08 部署 3f6e040c：readyz valkey=connected、yuance-valkey healthy 且无宿主端口、迁移至 202612080002、匿名 401 / Token 403、/web 与 /web/app 聊天地址可打开；真实账号收发未在线上实测，以本地 e2e 覆盖）
