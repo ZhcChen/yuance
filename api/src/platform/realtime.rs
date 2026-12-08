@@ -56,6 +56,33 @@ pub fn subscribe_work_item_realtime() -> broadcast::Receiver<WorkItemRealtimeEve
     work_item_realtime_sender().subscribe()
 }
 
+/// 聊天实时事件：`payload` 为发给客户端的 JSON，`user_ids` 为接收者。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChatRealtimeEvent {
+    pub user_ids: Vec<i64>,
+    pub payload: String,
+}
+
+const CHAT_REALTIME_CHANNEL_SIZE: usize = 1024;
+
+fn chat_realtime_sender() -> &'static broadcast::Sender<ChatRealtimeEvent> {
+    static CHAT_REALTIME_SENDER: OnceLock<broadcast::Sender<ChatRealtimeEvent>> = OnceLock::new();
+    CHAT_REALTIME_SENDER.get_or_init(|| broadcast::channel(CHAT_REALTIME_CHANNEL_SIZE).0)
+}
+
+pub fn subscribe_chat_realtime() -> broadcast::Receiver<ChatRealtimeEvent> {
+    chat_realtime_sender().subscribe()
+}
+
+/// 投递到本进程的 SSE 连接（由聊天总线在本地或收到 Valkey 消息后调用）。
+pub fn deliver_chat_local(user_ids: Vec<i64>, payload: String) {
+    let user_ids = normalized_user_ids(user_ids);
+    if user_ids.is_empty() {
+        return;
+    }
+    let _ = chat_realtime_sender().send(ChatRealtimeEvent { user_ids, payload });
+}
+
 fn shutdown_sender() -> &'static tokio::sync::watch::Sender<bool> {
     static SHUTDOWN_SENDER: OnceLock<tokio::sync::watch::Sender<bool>> = OnceLock::new();
     SHUTDOWN_SENDER.get_or_init(|| tokio::sync::watch::channel(false).0)

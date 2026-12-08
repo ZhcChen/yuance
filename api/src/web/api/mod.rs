@@ -64,6 +64,8 @@ pub struct ReadyPayload<'a> {
     pub status: &'a str,
     pub database: &'a str,
     pub environment: String,
+    /// 聊天实时总线：disabled / connected / unavailable（不可用时聊天降级为进程内推送，不影响就绪）。
+    pub valkey: &'a str,
 }
 
 #[derive(Debug, Serialize)]
@@ -1675,7 +1677,8 @@ pub async fn readyz(
                 service: "yuance-api",
                 status: "not_ready",
                 database: "sqlite-not-connected",
-                environment: state.settings.env,
+                environment: state.settings.env.clone(),
+                valkey: state.chat_bus.status().as_str(),
             }),
         );
     };
@@ -1703,7 +1706,8 @@ pub async fn readyz(
             service: "yuance-api",
             status: ready_status,
             database,
-            environment: state.settings.env,
+            environment: state.settings.env.clone(),
+            valkey: state.chat_bus.status().as_str(),
         }),
     )
 }

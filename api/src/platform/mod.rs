@@ -1,3 +1,4 @@
+pub mod chat_bus;
 pub mod config;
 pub mod crypto;
 pub mod db;

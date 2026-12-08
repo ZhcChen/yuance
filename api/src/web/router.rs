@@ -29,6 +29,8 @@ pub struct AppState {
     pub pool: Option<sqlx::SqlitePool>,
     /// 登录与资料解锁的失败限流（进程内）。
     pub auth_limits: std::sync::Arc<crate::platform::rate_limit::AuthRateLimits>,
+    /// 聊天实时总线（Valkey 或进程内降级）。
+    pub chat_bus: crate::platform::chat_bus::ChatBus,
 }
 
 impl AppState {
@@ -37,7 +39,13 @@ impl AppState {
             settings,
             pool,
             auth_limits: Default::default(),
+            chat_bus: Default::default(),
         }
+    }
+
+    pub fn with_chat_bus(mut self, chat_bus: crate::platform::chat_bus::ChatBus) -> Self {
+        self.chat_bus = chat_bus;
+        self
     }
 
     pub fn for_tests() -> Self {
@@ -58,6 +66,7 @@ impl AppState {
             },
             pool: None,
             auth_limits: Default::default(),
+            chat_bus: Default::default(),
         }
     }
 

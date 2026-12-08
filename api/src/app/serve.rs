@@ -18,7 +18,12 @@ pub async fn run(args: ServeArgs) -> AppResult<()> {
         "yuance-api listening"
     );
 
-    let state = AppState::new(settings, Some(pool));
+    let chat_bus = crate::platform::chat_bus::ChatBus::connect(
+        crate::platform::chat_bus::valkey_url_from_env()?,
+    )
+    .await;
+    tracing::info!(valkey = chat_bus.status().as_str(), "chat bus ready");
+    let state = AppState::new(settings, Some(pool)).with_chat_bus(chat_bus);
     let app = build_router(state);
     axum::serve(
         listener,
