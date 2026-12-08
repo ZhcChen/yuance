@@ -79,7 +79,7 @@ SQLite 数据必须位于 WSL Linux 文件系统，不得迁到 `/mnt/c`。`.env
   1. `install -d -m 0750 /srv/yuance/valkey`，备份 `/srv/yuance/backend/.env`。
   2. `pw=$(openssl rand -hex 32)`，写入 `/srv/yuance/valkey/.env` 的 `VALKEY_PASSWORD=$pw`（0600）。
   3. 后端 `.env` 设置 `YUANCE_VALKEY_URL=redis://:$pw@yuance-valkey:6379/0`。不要回显密码。
-- 发布脚本在持有部署锁后、停止 API 前执行 `docker compose up -d --wait valkey`，Valkey 不健康时发布终止且旧 API 不受影响；后端配置了 `YUANCE_VALKEY_URL` 但缺少 Valkey `.env` 时拒绝部署。
+- 发布脚本在持有部署锁后、停止 API 前执行 `docker compose up -d --wait valkey`，Valkey 不健康时发布终止且旧 API 不受影响；后端配置了 `YUANCE_VALKEY_URL` 但缺少 Valkey `.env`、地址不是 `redis://`（当前构建未启用 TLS）、或两份 `.env` 密码不一致时，在停止 API 前拒绝部署；新 API 健康后还要求 `/api/readyz` 的 `valkey` 为 `connected`。
 - 未配置 `YUANCE_VALKEY_URL`，或运行中 Valkey 不可用时，API 自动降级为进程内总线，聊天照常可用；`/api/readyz` 的 `valkey` 字段显示 `disabled` / `connected` / `unavailable`。
 - 手工检查：`docker inspect yuance-valkey --format '{{.State.Health.Status}}'`、`docker port yuance-valkey`（应为空）。
 
