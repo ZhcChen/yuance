@@ -335,3 +335,16 @@ test('profile route parser preserves page owners', () => {
     id: 'profile', owner: 'web', pathname: '/web/me', search: '', title: '个人中心',
   });
 });
+
+test('聊天路由解析会话编号，并优先于消息中心路由', async () => {
+  const { buildChatPath, parseAppRoute } = await import('../src/routes.js');
+  assert.equal(buildChatPath(), '/web/app/messages/chat');
+  assert.equal(buildChatPath({ conversationId: 12 }), '/web/app/messages/chat/12');
+  const list = parseAppRoute('/web/app/messages/chat', '');
+  assert.equal(list.id, 'chat');
+  assert.equal(list.conversationId, 0);
+  const detail = parseAppRoute('/web/app/messages/chat/12', '');
+  assert.equal(detail.id, 'chat');
+  assert.equal(detail.conversationId, 12);
+  assert.equal(parseAppRoute('/web/app/messages', '').id, 'messages');
+});

@@ -65,3 +65,12 @@ test('browser events maps bounded work item discussion and typing signals', () =
   assert.equal(sources[0].closed, true);
   assert.throws(() => events.openWorkItemEvents('../escape', { onEvent() {} }), /invalid/u);
 });
+
+test('聊天事件只接受已知类型与合法会话编号', async () => {
+  const { parseChatEvent } = await import('../src/platform/browser/events.js');
+  assert.deepEqual({ ...parseChatEvent('{"type":"message","conversation_id":3,"seq":9}') }, { type: 'message', conversationId: 3, seq: 9, username: '' });
+  assert.equal(parseChatEvent('{"type":"resync"}')?.type, 'resync');
+  assert.equal(parseChatEvent('{"type":"message"}'), null);
+  assert.equal(parseChatEvent('{"type":"evil","conversation_id":3}'), null);
+  assert.equal(parseChatEvent('not json'), null);
+});

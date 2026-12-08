@@ -34,6 +34,10 @@ export function createBrowserEvents(dependencies = {}) {
         sequence: ++sequence,
       }));
     });
+    source.addEventListener('chat', (event) => {
+      const payload = parseChatEvent(/** @type {MessageEvent} */ (event).data);
+      if (payload) callbacks.onEvent(Object.freeze({ type: 'chat', connectionId, sequence: ++sequence, payload }));
+    });
     source.onerror = () => {
       // Browser EventSource owns reconnect behavior.
     };
@@ -77,6 +81,28 @@ function parseTypingUsers(value) {
       users.push(Object.freeze({ userId: user.user_id, displayName }));
     }
     return Object.freeze(users);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 聊天事件：服务端推送 `{type, conversation_id?, seq?, username?}`，只接受已知类型与合法数字。
+ * @param {string} value
+ */
+export function parseChatEvent(value) {
+  try {
+    const payload = JSON.parse(value);
+    if (!payload || typeof payload !== 'object') return null;
+    if (!['message', 'recall', 'read', 'conversation', 'resync'].includes(payload.type)) return null;
+    const conversationId = Number.isSafeInteger(payload.conversation_id) && payload.conversation_id > 0 ? payload.conversation_id : 0;
+    if (payload.type !== 'resync' && !conversationId) return null;
+    return Object.freeze({
+      type: payload.type,
+      conversationId,
+      seq: Number.isSafeInteger(payload.seq) ? payload.seq : 0,
+      username: typeof payload.username === 'string' ? payload.username : '',
+    });
   } catch {
     return null;
   }

@@ -228,6 +228,15 @@ export function buildMessagesPath({ owner = 'web', filter = DEFAULT_FILTER, page
   return query ? `${basePath}?${query}` : basePath;
 }
 
+/**
+ * 团队聊天页：`/web/app/messages/chat`，可选打开某个会话。
+ * @param {{ owner?: 'app' | 'web', conversationId?: number }} [options]
+ */
+export function buildChatPath({ owner = 'app', conversationId = 0 } = {}) {
+  const basePath = owner === 'app' ? '/web/app/messages/chat' : '/web/messages/chat';
+  return Number.isSafeInteger(conversationId) && conversationId > 0 ? `${basePath}/${conversationId}` : basePath;
+}
+
 export function buildProjectsPath({ owner = 'app', status = '', q = '', page = DEFAULT_PAGE, perPage = DEFAULT_PER_PAGE } = {}) {
   const params = new URLSearchParams();
   const normalizedPage = normalizePositiveInt(page, DEFAULT_PAGE);
@@ -332,6 +341,18 @@ export function parseAppRoute(pathname = '/web', search = '', hash = '') {
       pathname,
       search,
       title: '元策浏览器工作台',
+    };
+  }
+
+  const chatMatch = pathname.match(/^\/web(?:\/app)?\/messages\/chat(?:\/(\d{1,15}))?\/?$/u);
+  if (chatMatch) {
+    return {
+      id: 'chat',
+      owner,
+      pathname,
+      search,
+      conversationId: chatMatch[1] ? Number(chatMatch[1]) : 0,
+      title: '聊天',
     };
   }
 

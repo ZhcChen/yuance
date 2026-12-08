@@ -11,6 +11,7 @@ import { createProjectClient } from './projects.js';
 import { createResourceClient } from './resources.js';
 import { createDashboardClient } from './dashboard.js';
 import { createTimeManagementClient } from './time-management.js';
+import { createChatClient } from './chat.js';
 
 /** @typedef {{ method?: string, headers?: Record<string, string>, body?: string }} ApiRequestOptions */
 /** @typedef {(url: string, options?: ApiRequestOptions) => Promise<any>} ApiRequest */
@@ -26,7 +27,8 @@ import { createTimeManagementClient } from './time-management.js';
 /** @typedef {import('./resources.js').ResourceClient} ResourceClient */
 /** @typedef {import('./system.js').SystemClient & import('./system.js').SystemAuditClient & import('./system.js').SystemApiDocsClient} SystemClient */
 /** @typedef {import('./time-management.js').TimeManagementClient} TimeManagementClient */
-/** @typedef {WorkItemClient & NotificationClient & ProfileClient & SearchClient & TopbarClient & AccountSecurityClient & ProjectClient & ResourceClient & SystemClient & TimeManagementClient & { getCurrentUser(): Promise<AuthUser>, getProjects(query?: { status?: string, q?: string, page?: number, perPage?: number }): Promise<{ items: Array<{ key: string, name: string, status: string, owner: string, owner_username: string, work_item_count: number, active_work_item_count: number, pending_requirements: number, pending_tasks: number, pending_bugs: number, updated_at: string }>, pagination: { page: number, per_page: number, total_items: number, total_pages: number } }>, createProject(payload: { name: string, description?: string, status: string, startDate?: string, dueDate?: string }): Promise<any>, updateCurrentProject(projectKey: string): Promise<{ key: string, name: string }>, logout(): Promise<{ revoked: boolean }> }} ApiClient */
+/** @typedef {import('./chat.js').ChatClient} ChatClient */
+/** @typedef {WorkItemClient & NotificationClient & ProfileClient & SearchClient & TopbarClient & AccountSecurityClient & ProjectClient & ResourceClient & SystemClient & TimeManagementClient & ChatClient & { getCurrentUser(): Promise<AuthUser>, getProjects(query?: { status?: string, q?: string, page?: number, perPage?: number }): Promise<{ items: Array<{ key: string, name: string, status: string, owner: string, owner_username: string, work_item_count: number, active_work_item_count: number, pending_requirements: number, pending_tasks: number, pending_bugs: number, updated_at: string }>, pagination: { page: number, per_page: number, total_items: number, total_pages: number } }>, createProject(payload: { name: string, description?: string, status: string, startDate?: string, dueDate?: string }): Promise<any>, updateCurrentProject(projectKey: string): Promise<{ key: string, name: string }>, logout(): Promise<{ revoked: boolean }> }} ApiClient */
 
 /**
  * @param {{ request: ApiRequest, prepareWrite?: PrepareWrite }} dependencies
@@ -44,6 +46,7 @@ export function createApiClient({ request, prepareWrite = async () => {} }) {
   const system = createSystemClient({ request, prepareWrite });
   const dashboard = createDashboardClient({ request });
   const timeManagement = createTimeManagementClient({ request, prepareWrite });
+  const chat = createChatClient({ request, prepareWrite });
 
   return {
     /** @returns {Promise<AuthUser>} */
@@ -110,6 +113,7 @@ export function createApiClient({ request, prepareWrite = async () => {} }) {
     ...profile,
     ...search,
     ...system,
+    ...chat,
     ...timeManagement,
   };
 }

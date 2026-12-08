@@ -26,6 +26,7 @@ export { createWorkItemEventCoordinator, createWorkItemTypingController } from '
 export {
   buildHomePath,
   buildMessagesPath,
+  buildChatPath,
   buildProfilePath,
   buildProjectDetailPath,
   buildProjectCycleDetailPath,
@@ -61,6 +62,8 @@ export {
   uploadWorkItemAttachment,
   uploadWorkItemCommentAttachment,
   uploadWorkItemDraftAttachment,
+  uploadChatAttachment,
+  downloadChatAttachment,
   uploadProjectAttachment,
   uploadProjectResourceAttachment,
 } from './work-item-collaboration.js';

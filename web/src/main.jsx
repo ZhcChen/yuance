@@ -28,6 +28,12 @@ const services = {
   router: createBrowserRouter(),
   runtime: {
     scheduleFrame: (callback) => window.requestAnimationFrame(callback),
+    isPageVisible: () => document.visibilityState !== 'hidden',
+    subscribePageVisible: (callback) => {
+      const onChange = () => { if (document.visibilityState !== 'hidden') callback(); };
+      document.addEventListener('visibilitychange', onChange);
+      return () => document.removeEventListener('visibilitychange', onChange);
+    },
     observeResize: (elements, callback) => {
       const observer = new ResizeObserver(callback);
       elements.forEach((element) => observer.observe(element));

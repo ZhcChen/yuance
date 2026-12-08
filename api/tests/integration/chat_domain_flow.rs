@@ -408,3 +408,23 @@ async fn mentions_flag_until_read_and_disabled_peer_blocks_direct_send() {
             .is_err()
     );
 }
+
+#[tokio::test]
+async fn contact_search_matches_underscores_literally() {
+    let pool = test_pool().await;
+    bootstrap_admin_session(&pool).await;
+    create_user(&pool, "chat_peer", "member").await;
+    create_user(&pool, "chatXpeer", "member").await;
+    let names: Vec<String> = chat::list_contacts(&pool, "chat_peer")
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|contact| contact.username)
+        .collect();
+    assert_eq!(
+        names,
+        vec!["chat_peer".to_string()],
+        "下划线按字面匹配，不作通配符"
+    );
+    assert!(chat::list_contacts(&pool, "100%").await.unwrap().is_empty());
+}

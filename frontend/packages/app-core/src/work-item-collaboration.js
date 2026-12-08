@@ -370,3 +370,47 @@ export function downloadWorkItemCommentAttachment({ api, platform, itemKey, comm
     isCurrent,
   });
 }
+
+/**
+ * 聊天附件上传：登记到会话（`chat` 目标）→ 直传 → 确认；发送消息时再引用附件编号。
+ * @template {{ id: number }} T
+ * @param {{
+ *   api: {
+ *     createChatUpload(conversationId: number, payload: AttachmentCreatePayload): Promise<T>,
+ *     getChatUploadUrl(attachmentId: number): Promise<{ request: unknown, expires_in_seconds: number }>,
+ *     markChatUploaded(attachmentId: number): Promise<T>,
+ *   },
+ *   platform: Pick<PlatformCapabilities, 'files' | 'transfers'>,
+ *   conversationId: number,
+ *   file: SelectedFile,
+ *   lifecycle: AttachmentLifecycle<T>,
+ * }} options
+ */
+export function uploadChatAttachment({ api, platform, conversationId, file, lifecycle }) {
+  return uploadAttachment({
+    create: (payload) => api.createChatUpload(conversationId, payload),
+    sign: (attachment) => api.getChatUploadUrl(attachment.id),
+    confirm: (attachment) => api.markChatUploaded(attachment.id),
+    platform,
+    file,
+    lifecycle,
+  });
+}
+
+/**
+ * @param {{
+ *   api: { getChatAttachmentDownloadUrl(attachmentId: number): Promise<{ request: unknown, expires_in_seconds: number }> },
+ *   platform: Pick<PlatformCapabilities, 'downloads' | 'transfers'>,
+ *   attachmentId: number,
+ *   suggestedFilename: string,
+ *   isCurrent: () => boolean,
+ * }} options
+ */
+export function downloadChatAttachment({ api, platform, attachmentId, suggestedFilename, isCurrent }) {
+  return downloadAttachment({
+    getSignedRequest: () => api.getChatAttachmentDownloadUrl(attachmentId),
+    platform,
+    suggestedFilename,
+    isCurrent,
+  });
+}

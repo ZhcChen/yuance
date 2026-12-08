@@ -200,6 +200,25 @@ export const markWorkItemAttachmentUploaded = /** @type {(itemKey: string, attac
 export const getWorkItemAttachmentDownloadUrl = /** @type {(itemKey: string, attachmentId: number, query?: SignedUrlOptions) => Promise<AttachmentSignedUrl>} */ (apiClient.getWorkItemAttachmentDownloadUrl);
 
 export const getWorkItemCommentAttachments = /** @type {(itemKey: string, commentId: number) => Promise<Attachment[]>} */ (apiClient.getWorkItemCommentAttachments);
+// 团队聊天
+export const getChatContacts = apiClient.getChatContacts;
+export const getChatConversations = apiClient.getChatConversations;
+export const openDirectChat = apiClient.openDirectChat;
+export const createGroupChat = apiClient.createGroupChat;
+export const getChatConversation = apiClient.getChatConversation;
+export const renameGroupChat = apiClient.renameGroupChat;
+export const addGroupChatMembers = apiClient.addGroupChatMembers;
+export const removeGroupChatMember = apiClient.removeGroupChatMember;
+export const transferGroupChatOwner = apiClient.transferGroupChatOwner;
+export const dissolveGroupChat = apiClient.dissolveGroupChat;
+export const getChatMessages = apiClient.getChatMessages;
+export const sendChatMessage = apiClient.sendChatMessage;
+export const recallChatMessage = apiClient.recallChatMessage;
+export const markChatRead = apiClient.markChatRead;
+export const createChatUpload = apiClient.createChatUpload;
+export const getChatUploadUrl = apiClient.getChatUploadUrl;
+export const markChatUploaded = apiClient.markChatUploaded;
+export const getChatAttachmentDownloadUrl = apiClient.getChatAttachmentDownloadUrl;
 export const getWorkItemCommentAttachmentsBatch = /** @type {(itemKey: string) => Promise<Record<string, Attachment[]>>} */ (apiClient.getWorkItemCommentAttachmentsBatch);
 
 export const getWorkItemCommentAttachmentPreview = apiClient.getWorkItemCommentAttachmentPreview;
@@ -359,6 +378,24 @@ export const webApi = {
   getWorkItemCommentAttachmentUploadUrl,
   getWorkItemCommentAttachments,
   getWorkItemCommentAttachmentsBatch,
+  getChatContacts,
+  getChatConversations,
+  openDirectChat,
+  createGroupChat,
+  getChatConversation,
+  renameGroupChat,
+  addGroupChatMembers,
+  removeGroupChatMember,
+  transferGroupChatOwner,
+  dissolveGroupChat,
+  getChatMessages,
+  sendChatMessage,
+  recallChatMessage,
+  markChatRead,
+  createChatUpload,
+  getChatUploadUrl,
+  markChatUploaded,
+  getChatAttachmentDownloadUrl,
   getWorkItemComments,
   updateWorkItemTyping,
   getWorkItemListView,

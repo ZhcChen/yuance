@@ -10,6 +10,7 @@ import {
   createWorkItemTypingController,
   buildHomePath,
   buildMessagesPath,
+  buildChatPath,
   buildProfilePath,
   buildProjectDetailPath,
   buildProjectResourceLibraryPath,
@@ -99,6 +100,8 @@ const ProjectPersonalAnalysisPage = lazyPage(loadProjectPages, 'ProjectPersonalA
 const ProjectResourceDetailPage = lazyPage(loadProjectPages, 'ProjectResourceDetailPage');
 const ProjectCycleDetailPage = lazyPage(loadProjectPages, 'ProjectCycleDetailPage');
 const loadWorkPages = () => import('./pages/work-pages.jsx');
+const loadChatPage = () => import('./pages/chat-page.jsx');
+const ChatPage = lazyPage(loadChatPage, 'ChatPage');
 const WorkItemDetailPage = lazyPage(loadWorkPages, 'WorkItemDetailPage');
 const HomePage = lazyPage(loadWorkPages, 'HomePage');
 
@@ -111,6 +114,7 @@ function preloadRoutePage(routeId) {
   if (routeId === 'messages' || routeId === 'search' || routeId === 'profile') return MessagesPage.preload();
   if (routeId === 'time-management' || routeId === 'projects' || routeId.startsWith('project-')) return ProjectsPage.preload();
   if (routeId === 'work-item-detail' || routeId === 'home') return HomePage.preload();
+  if (routeId === 'chat') return ChatPage.preload();
   return Promise.resolve();
 }
 import {
@@ -177,6 +181,7 @@ import {
  * @property {number} tasks_count
  * @property {number} bugs_count
  * @property {number} notifications_count
+ * @property {number} [chat_unread_count]
  * @property {AppProjectBadge[]} project_badges
  * @property {Array<{ key: string, name: string, pending_count: number }>} project_options
  * @property {Array<{ id: string, title: string, description: string, path: string }>} system_links
@@ -745,6 +750,12 @@ export function SharedApp({ services }) {
   const [workItemCommentAttachmentDeletingId, setWorkItemCommentAttachmentDeletingId] = useState(/** @type {number | null} */ (null));
   const [error, setError] = useState(/** @type {ApiError | Error | null} */ (null));
   const [statusMessage, setStatusMessage] = useState('');
+  /** 聊天事件订阅者（聊天页）；SSE 收到 chat 事件后逐个通知。 */
+  const chatListenersRef = useRef(/** @type {Set<(event: { type: string, conversationId: number, seq: number, username: string }) => void>} */ (new Set()));
+  const subscribeChatEvents = useMemo(() => (/** @type {(event: { type: string, conversationId: number, seq: number, username: string }) => void} */ listener) => {
+    chatListenersRef.current.add(listener);
+    return () => { chatListenersRef.current.delete(listener); };
+  }, []);
   const [theme, setTheme] = useState(() => runtime.readTheme?.() || 'light');
   const [appUpdatePrompt, setAppUpdatePrompt] = useState(/** @type {{ version: string } | null} */ (null));
   const mainScrollbar = useOverlayScrollbar({ axis: 'vertical', targetRef: mainRef, enabled: shellReady, label: '页面', refreshKey: `${shellReady}:${route.id}` });
@@ -758,6 +769,7 @@ export function SharedApp({ services }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const homePath = buildHomePath(route.owner);
   const messagesPath = buildMessagesPath({ owner: route.owner });
+  const chatPath = buildChatPath({ owner: route.owner === 'web' ? 'web' : 'app' });
   const profilePath = buildProfilePath(route.owner);
   const timeManagementPath = buildTimeManagementPath(route.owner);
   const systemDatabaseTables = systemDatabaseStats?.snapshot?.tables || [];
@@ -893,6 +905,7 @@ export function SharedApp({ services }) {
       label: '协作',
       items: [
         { id: 'messages', label: '消息中心', href: messagesPath, icon: 'message', badge: formatNavigationBadge(unreadCount), active: route.id === 'messages' },
+        { id: 'chat', label: '聊天', href: chatPath, icon: 'users', badge: formatNavigationBadge(topbar?.chat_unread_count || 0), active: route.id === 'chat' },
       ],
     },
     {
@@ -3073,7 +3086,17 @@ export function SharedApp({ services }) {
       },
     });
     const close = events.openTopbarEvents({
-      onEvent: (event) => coordinator.handle(event),
+      onEvent: (event) => {
+        // 聊天事件交给聊天页处理；连接（重连）建立时通知聊天页按序号补齐。
+        if (event.type === 'chat') {
+          for (const listener of chatListenersRef.current) listener(event.payload);
+          return;
+        }
+        if (event.type === 'stream-connected') {
+          for (const listener of chatListenersRef.current) listener({ type: 'resync', conversationId: 0, seq: 0, username: '' });
+        }
+        coordinator.handle(event);
+      },
     });
     const pollingTimer = events.supportsTopbarPolling
       ? setInterval(() => pollingCoordinator.invalidate(), 30_000)
@@ -5033,7 +5056,7 @@ export function SharedApp({ services }) {
         </section>
       ) : null}
 
-      {!isWorkItemListRouteId(route.id) && !['home', 'unsupported', 'messages', 'search', 'profile', 'projects', 'project-detail', 'project-cycle-detail', 'project-resource-detail', 'project-resource-library', 'project-personal-analysis', 'time-management', 'system-dashboard', 'system-users', 'system-permissions', 'system-roles', 'system-database-stats', 'system-audit', 'system-storage', 'system-openapi', 'work-item-detail'].includes(route.id) ? <header className="page-heading"><h1 ref={headingRef} tabIndex={-1}>{route.title}</h1><button className="page-heading-refresh" type="button" aria-label="刷新" title="刷新" disabled={refreshing} onClick={() => void loadRouteState(routeRef.current, 'refresh')}>↻</button></header> : null}
+      {!isWorkItemListRouteId(route.id) && !['home', 'unsupported', 'messages', 'search', 'profile', 'projects', 'project-detail', 'project-cycle-detail', 'project-resource-detail', 'project-resource-library', 'project-personal-analysis', 'time-management', 'system-dashboard', 'system-users', 'system-permissions', 'system-roles', 'system-database-stats', 'system-audit', 'system-storage', 'system-openapi', 'work-item-detail', 'chat'].includes(route.id) ? <header className="page-heading"><h1 ref={headingRef} tabIndex={-1}>{route.title}</h1><button className="page-heading-refresh" type="button" aria-label="刷新" title="刷新" disabled={refreshing} onClick={() => void loadRouteState(routeRef.current, 'refresh')}>↻</button></header> : null}
 
       {route.id === 'unsupported' ? (
         <section className="page-stack not-found-page" aria-labelledby="unsupported-title">
@@ -5070,6 +5093,18 @@ export function SharedApp({ services }) {
             <SystemUsersPage ctx={{ closeSystemUserAction, closeSystemUserCreate, closeSystemUserProjects, confirmSystemUserProjectRemove, confirmSystemUserStatus, headingRef, navigate, openSystemUserProjects, route, runtime, setSystemUserAction, setSystemUserCreateForm, setSystemUserCreateOpen, setSystemUserError, setSystemUserPasswordForm, setSystemUserProjectAssignKeys, setSystemUserProjectAssignRole, setSystemUserProjectDialog, setSystemUserProjectRemoveKeys, setSystemUserProjectRole, setSystemUserRoleCode, submitSystemUserCreate, submitSystemUserPassword, submitSystemUserProjectAssign, submitSystemUserProjectRole, submitSystemUserRole, systemUserAction, systemUserAssignableProjects, systemUserCreateDirty, systemUserCreateForm, systemUserCreateOpen, systemUserError, systemUserPasswordForm, systemUserProjectAssignKeys, systemUserProjectAssignRole, systemUserProjectDialog, systemUserProjectRemoveKeys, systemUserProjectRole, systemUserProjectTarget, systemUserRoleCode, systemUserSubmitting, systemUsersView }} />
           ) : route.id === 'system-dashboard' ? (
             <SystemDashboardPage ctx={{ handleNavigate, headingRef, route, systemDashboard }} />
+          ) : route.id === 'chat' ? (
+            <ChatPage
+              api={baseApi}
+              fileService={files}
+              user={user}
+              owner={route.owner === 'web' ? 'web' : 'app'}
+              conversationId={route.conversationId || 0}
+              navigate={(path, message = '') => navigate(path, message)}
+              subscribeChatEvents={subscribeChatEvents}
+              onStatus={setStatusMessage}
+              runtime={runtime}
+            />
           ) : route.id === 'messages' ? (
             <MessagesPage ctx={{ changeMessageFilter, changeMessagePage, changeMessagePageSize, handleMarkAllRead, handleOpenNotification, headingRef, messageActionError, messageFeed, messageFilter, messageOpeningId, messageReadAllSubmitting, messageRoute, pageRangeEnd, pageRangeStart, pendingCount, refreshing, route }} />
           ) : route.id === 'search' ? (

@@ -104,13 +104,18 @@ pub struct ChatChange {
 /// 通讯录：全部启用用户，按显示名排序；`q` 匹配用户名或显示名。
 pub async fn list_contacts(pool: &SqlitePool, q: &str) -> AppResult<Vec<ChatUserRef>> {
     let keyword = q.trim();
-    let like = format!("%{}%", keyword.replace(['%', '_'], ""));
+    // 转义 LIKE 通配符（用户名常含下划线），按字面匹配。
+    let escaped = keyword
+        .replace('!', "!!")
+        .replace('%', "!%")
+        .replace('_', "!_");
+    let like = format!("%{escaped}%");
     let rows = sqlx::query_as::<_, (i64, String, String)>(
         r#"
         SELECT id, username, display_name
         FROM users
         WHERE status = 'active'
-          AND (?1 = '' OR username LIKE ?2 OR display_name LIKE ?2)
+          AND (?1 = '' OR username LIKE ?2 ESCAPE '!' OR display_name LIKE ?2 ESCAPE '!')
         ORDER BY display_name COLLATE NOCASE, username
         LIMIT 500
         "#,
