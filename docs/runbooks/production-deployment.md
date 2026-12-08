@@ -45,6 +45,8 @@ Compose 服务：api
 容器：yuance-api
 镜像：yuance-api:latest
 SQLite：/srv/yuance/backend/data/yuance.sqlite3
+Valkey 目录：/srv/yuance/valkey（compose.yaml + .env，0600）
+Valkey 容器：yuance-valkey（仅 yuance 网络，不发布宿主机端口）
 FRP Web：http://127.0.0.1:8067
 域名：yuance.quanxinfu.com
 ```
@@ -55,9 +57,9 @@ SQLite 数据必须位于 WSL Linux 文件系统，不得迁到 `/mnt/c`。`.env
 
 ## 运行边界
 
-- 只部署 `api` 一个 Rust 单体服务。
-- SQLite 是唯一数据库。
-- 不部署 Redis；缓存使用进程内内存。
+- 业务服务只有 `api` 一个 Rust 单体；另部署元策专用 Valkey（`yuance-valkey`）作为团队聊天的实时总线。
+- SQLite 是唯一数据库；Valkey 不持久化（`--save ""`、`--appendonly no`），只承载聊天实时事件、在线状态与发送限流，重启丢失可接受。
+- 其余缓存仍使用进程内内存。
 - 不部署 PostgreSQL、NATS、Worker、独立前端或独立后台。
 - `/web`、`/web/app`、`/api`、静态资源、迁移和 seed 都由 `yuance-api` 二进制提供。
 - OSS 不写入部署环境变量，部署后由超级管理员在 `/web/system/storage` 动态配置。
@@ -67,6 +69,19 @@ SQLite 数据必须位于 WSL Linux 文件系统，不得迁到 `/mnt/c`。`.env
   `/data/secrets/file_master_key`（0600）。生成后必须保持稳定并单独备份，
   不要随意更换，否则已加密附件无法解密。已上传的明文附件不受影响。
 - 文档预览已改为站内离线处理；PDF、TXT、LOG、MD、JSON、XML、YAML、YML、CSV、XLS、XLSX、ODS、DOCX、PPTX 走稳定纯前端预览。DOC、PPT 属于 legacy 实验性纯前端预览，默认关闭。
+
+## 团队聊天 Valkey
+
+- 配置来源：`deploy/easy-deploy/production/valkey/compose.yaml`，发布脚本每次同步到 `/srv/yuance/valkey/compose.yaml`；密码文件 `/srv/yuance/valkey/.env` 只在服务器维护，不进仓库。
+- 镜像固定 `valkey/valkey:9.1.1-alpine`，`maxmemory 128mb`、`allkeys-lru`、容器内存上限 256m，需要密码，以 `valkey` 用户运行。
+- 只接入外部网络 `yuance`，`yuance-api` 通过 `yuance-valkey:6379` 访问；不声明 `ports`，宿主机和公网均不可直连。
+- 首次启用（一次性，在服务器执行）：
+  1. `install -d -m 0750 /srv/yuance/valkey`，备份 `/srv/yuance/backend/.env`。
+  2. `pw=$(openssl rand -hex 32)`，写入 `/srv/yuance/valkey/.env` 的 `VALKEY_PASSWORD=$pw`（0600）。
+  3. 后端 `.env` 设置 `YUANCE_VALKEY_URL=redis://:$pw@yuance-valkey:6379/0`。不要回显密码。
+- 发布脚本在持有部署锁后、停止 API 前执行 `docker compose up -d --wait valkey`，Valkey 不健康时发布终止且旧 API 不受影响；后端配置了 `YUANCE_VALKEY_URL` 但缺少 Valkey `.env` 时拒绝部署。
+- 未配置 `YUANCE_VALKEY_URL`，或运行中 Valkey 不可用时，API 自动降级为进程内总线，聊天照常可用；`/api/readyz` 的 `valkey` 字段显示 `disabled` / `connected` / `unavailable`。
+- 手工检查：`docker inspect yuance-valkey --format '{{.State.Health.Status}}'`、`docker port yuance-valkey`（应为空）。
 
 ## 自动启动
 

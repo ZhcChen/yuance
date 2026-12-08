@@ -56,4 +56,4 @@ API 启动明确禁止继承父进程或 `api/.env` 的 `YUANCE_FILE_MASTER_KEY`
 - 验收副本允许被本地 migration 和功能操作修改，不能回传覆盖正式数据库。
 - 正式 SQLite 中的 OSS Secret 依赖正式 `YUANCE_SECURITY_MASTER_KEY`。本地默认生成独立密钥，因此不会解密或使用正式 OSS 凭证。
 - 用户密码哈希、项目和工作项数据可随数据库副本用于登录与 UI 验收。
-- PostgreSQL 和 Redis 当前不在元策 API 运行链路中；迁移到这些服务需要单独的持久层改造计划。
+- PostgreSQL 不在元策 API 运行链路中；Valkey 只作为团队聊天的可选实时总线，不保存业务数据。

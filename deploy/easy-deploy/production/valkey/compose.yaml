@@ -1,0 +1,47 @@
+# 元策专用 Valkey：仅供团队聊天实时总线、在线状态和发送限流使用，不持久化，不作为数据源。
+# 只接入 yuance 外部网络，供 yuance-api 以 yuance-valkey:6379 访问；不发布任何宿主机端口。
+name: yuance-valkey
+
+services:
+  valkey:
+    container_name: yuance-valkey
+    image: valkey/valkey:9.1.1-alpine
+    restart: unless-stopped
+    command:
+      - valkey-server
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+      - --maxmemory
+      - 128mb
+      - --maxmemory-policy
+      - allkeys-lru
+      - --requirepass
+      - ${VALKEY_PASSWORD:?set VALKEY_PASSWORD}
+    environment:
+      VALKEYCLI_AUTH: ${VALKEY_PASSWORD:?set VALKEY_PASSWORD}
+      REDISCLI_AUTH: ${VALKEY_PASSWORD:?set VALKEY_PASSWORD}
+    mem_limit: 256m
+    labels:
+      qfy_logs_enabled: "true"
+      qfy_project: "yuance"
+      qfy_env: "production"
+      qfy_service: "valkey"
+    healthcheck:
+      test: ["CMD-SHELL", "valkey-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    logging:
+      driver: json-file
+      options:
+        max-size: "${DOCKER_LOG_MAX_SIZE:-20m}"
+        max-file: "${DOCKER_LOG_MAX_FILE:-2}"
+    networks:
+      - yuance
+
+networks:
+  yuance:
+    name: ${YUANCE_DOCKER_NETWORK:-yuance}
+    external: true

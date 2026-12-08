@@ -1,6 +1,6 @@
 # 本地开发
 
-本地开发统一通过 `make dev-*` 或对应 `npm run dev:*` 入口执行。API 使用 SQLite；无需共享主机、远程 Docker、Redis 或 PostgreSQL。原生开发适合 Rust/Vite 热更新；本机容器适合验证完整 Web/API 镜像。两种方式不能同时占用同一个 API 端口。
+本地开发统一通过 `make dev-*` 或对应 `npm run dev:*` 入口执行。API 使用 SQLite；无需共享主机、远程 Docker 或 PostgreSQL；Valkey 可选（团队聊天实时总线，未配置时 API 使用进程内总线）。原生开发适合 Rust/Vite 热更新；本机容器适合验证完整 Web/API 镜像。两种方式不能同时占用同一个 API 端口。
 
 ## 环境准备
 
@@ -41,8 +41,11 @@ make dev-web
 | 原生开发库 | `.local/development/data/yuance.sqlite3` |
 | 本地 session/storage 密钥 | `.local/development/runtime.env`（0600） |
 | 原生文件主密钥 | `.local/development/data/secrets/file_master_key`（0600） |
+| 可选 Valkey | `127.0.0.1:33135`（`make dev-valkey-up`） |
 
 `make dev-status` 查看配置和 API 健康状态；`make dev-check` 执行前端检查；`make dev-verify` 验证套件隔离边界。需要 Rust 业务测试时使用 `make api-test`。
+
+需要验证 Valkey 聊天总线时，先 `make dev-valkey-up`（经 `scripts/ops/local-docker.cjs` 启动，不持久化、只绑定本机），再以 `YUANCE_VALKEY_URL=redis://127.0.0.1:33135/0 make dev-api` 启动 API；适配器测试使用 `YUANCE_TEST_VALKEY_URL=redis://127.0.0.1:33135/0 cargo test --test valkey_chat_bus`（在 `api/` 下）。`make dev-valkey-down` 停止，端口可用 `YUANCE_LOCAL_VALKEY_PORT` 覆盖。
 
 端口可通过 `YUANCE_VALIDATION_API_ORIGIN` 和 `YUANCE_VALIDATION_WEB_ORIGIN` 覆盖，只接受 `http://127.0.0.1:<端口>`，两个端口必须不同。为同一次开发的各终端设置相同配置；禁止使用正式 API、远程地址或 `0.0.0.0`。
 

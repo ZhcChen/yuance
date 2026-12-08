@@ -19,6 +19,8 @@ const validation = path.join(root, 'scripts/local-validation.sh');
 const dockerCli = path.join(__dirname, 'local-docker.cjs');
 const composeFile = path.join(root, 'deploy/local/compose.yaml');
 const composeEnv = path.join(state, 'docker.env');
+const valkeyComposeFile = path.join(root, 'deploy/local/valkey.compose.yaml');
+const valkeyPort = process.env.YUANCE_LOCAL_VALKEY_PORT || '33135';
 const project = `yuance-local-${createHash('sha256').update(fs.realpathSync(root)).digest('hex').slice(0, 12)}`;
 
 function run(command, args, options = {}) {
@@ -32,6 +34,13 @@ function run(command, args, options = {}) {
 function docker(args, options) { return run(process.execPath, [dockerCli, ...args], options); }
 function compose(args, options) {
   return docker(['compose', '--project-name', project, '--env-file', composeEnv, '-f', composeFile, ...args], options);
+}
+
+function valkeyCompose(args, options) {
+  if (!/^\d+$/.test(valkeyPort)) throw new Error('YUANCE_LOCAL_VALKEY_PORT 必须是数字端口。');
+  return docker(['compose', '--project-name', `${project}-valkey`, '-f', valkeyComposeFile, ...args], {
+    ...options, env: { ...env, YUANCE_LOCAL_VALKEY_PORT: valkeyPort },
+  });
 }
 
 function prepareDocker() {
@@ -165,12 +174,19 @@ async function main() {
       if (!fs.existsSync(composeEnv)) throw new Error('开发容器尚未初始化；先执行 make dev-docker-up。');
       compose(command === 'docker-down' ? ['down'] : command === 'docker-logs' ? ['logs', '--tail', '100', 'api'] : ['ps']);
       break;
+    case 'valkey-up':
+      valkeyCompose(['up', '-d', '--wait', '--wait-timeout', '30', 'valkey']);
+      console.log(`本地 Valkey 已就绪：YUANCE_VALKEY_URL=redis://127.0.0.1:${valkeyPort}/0`);
+      break;
+    case 'valkey-down': valkeyCompose(['down']); break;
+    case 'valkey-status': valkeyCompose(['ps']); break;
     case 'docker-smoke':
       run('sh', ['scripts/smoke-web-app-image.sh'], { env: { ...env, YUANCE_LOCAL_DOCKER: '1', YUANCE_API_IMAGE: image, YUANCE_WEB_SMOKE_CONTAINER_PREFIX: `${project}-smoke`, YUANCE_WEB_SMOKE_ROOT: '.artifacts/local-dev-image-smoke', YUANCE_WEB_SMOKE_SESSION_SECRET: 'local-image-smoke-session', YUANCE_WEB_SMOKE_MASTER_KEY: 'local-image-smoke-storage-key' } });
       break;
     case 'help':
       console.log('本地开发：doctor | setup | prepare | seed | api | web | status | check');
       console.log('本机 Docker：docker-doctor | docker-build | docker-up | docker-down | docker-logs | docker-status | docker-smoke');
+      console.log('本地 Valkey（团队聊天实时总线，可选）：valkey-up | valkey-down | valkey-status');
       break;
     default: throw new Error(`未知开发命令：${command}`);
   }

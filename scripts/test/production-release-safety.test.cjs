@@ -894,3 +894,25 @@ test('远端发布持有部署锁，迁移成功后才把 latest 切到新镜像
   assert.doesNotMatch(backup, /\| *zstd[^\n]*\| *age/, '备份不得用管道串联打包、压缩与加密（sh 无 pipefail）');
   assert.match(backup, /zstd -q -t /, '压缩包落盘后自检');
 });
+
+test('元策专用 Valkey 独立 compose、不发布端口，并在停止 API 前确认健康', () => {
+  const source = fs.readFileSync(deployScript, 'utf8');
+  const remoteScript = source.slice(source.indexOf('REMOTE_SCRIPT'));
+  const valkeyCompose = fs.readFileSync(path.join(rootDir, 'deploy/easy-deploy/production/valkey/compose.yaml'), 'utf8');
+  const apiCompose = fs.readFileSync(path.join(rootDir, 'deploy/easy-deploy/production/backend/compose.yaml.example'), 'utf8');
+  assert.doesNotMatch(valkeyCompose, /^\s*ports:/m, 'Valkey 不得发布宿主机端口');
+  assert.match(valkeyCompose, /image: valkey\/valkey:\d+\.\d+\.\d+-alpine/, 'Valkey 镜像必须固定版本');
+  assert.match(valkeyCompose, /--requirepass\n\s+- \$\{VALKEY_PASSWORD:\?/, 'Valkey 必须要求密码');
+  assert.match(valkeyCompose, /--appendonly\n\s+- "no"/);
+  assert.match(valkeyCompose, /external: true/, 'Valkey 接入已有 yuance 网络');
+  assert.match(valkeyCompose, /mem_limit: \d+m/);
+  assert.match(apiCompose, /YUANCE_VALKEY_URL: \$\{YUANCE_VALKEY_URL:-\}/);
+  assert.match(source, /run scp "\$ROOT_DIR\/deploy\/easy-deploy\/production\/valkey\/compose\.yaml" "\$REMOTE_HOST:\$REMOTE_VALKEY_DIR\/compose\.yaml"/);
+  assert.doesNotMatch(source, /production\/valkey\/\.env"/, '不得把 Valkey 密码文件从仓库同步到服务器');
+  const valkeyUp = remoteScript.indexOf('启动并等待 Valkey 健康');
+  const stopApi = remoteScript.indexOf('停止 API，封闭旧上传签名窗口');
+  const lock = remoteScript.indexOf('flock -w 900 9');
+  assert.ok(lock >= 0 && lock < valkeyUp && valkeyUp < stopApi, 'Valkey 须在持锁后、停止 API 前确认健康');
+  assert.match(remoteScript, /up -d --wait --wait-timeout \d+ valkey/);
+  assert.match(remoteScript, /已配置 YUANCE_VALKEY_URL，但缺少 \$VALKEY_DIR\/\.env，拒绝部署/);
+});

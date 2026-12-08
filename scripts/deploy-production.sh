@@ -14,6 +14,8 @@ REMOTE_ROOT="${YUANCE_DEPLOY_ROOT:-/srv/yuance}"
 # 远程正式环境直接使用 /srv/yuance/backend；发布流程只使用 SSH/SCP + Docker Compose。
 REMOTE_BACKEND_DIR="${YUANCE_DEPLOY_BACKEND_DIR:-$REMOTE_ROOT/backend}"
 REMOTE_GATEWAY_DIR="${YUANCE_DEPLOY_GATEWAY_DIR:-$REMOTE_ROOT/gateway}"
+# 元策专用 Valkey（团队聊天实时总线）：独立 compose，与 API 共用 yuance 网络，不发布宿主机端口。
+REMOTE_VALKEY_DIR="$REMOTE_ROOT/valkey"
 REMOTE_RELEASE_DIR="$REMOTE_ROOT/releases"
 REMOTE_BUILD_ROOT="${YUANCE_BUILD_ROOT:-$REMOTE_ROOT/build}"
 
@@ -522,7 +524,7 @@ if [ "$DEPLOY_MODE" = "local-wsl" ]; then
   exit 0
 fi
 
-run ssh "$REMOTE_HOST" "set -eu; mkdir -p '$REMOTE_RELEASE_DIR' '$REMOTE_BACKEND_DIR' '$REMOTE_GATEWAY_DIR'; if [ -f '$REMOTE_IMAGE_TAR' ]; then ts=\$(date +%Y%m%d%H%M%S); backup='${REMOTE_IMAGE_TAR%.tar}.before-'\$ts'.tar'; cp '$REMOTE_IMAGE_TAR' \"\$backup\"; echo \"已备份当前镜像 tar: \$(basename \"\$backup\")\"; fi"
+run ssh "$REMOTE_HOST" "set -eu; mkdir -p '$REMOTE_RELEASE_DIR' '$REMOTE_BACKEND_DIR' '$REMOTE_GATEWAY_DIR'; install -d -m 0750 '$REMOTE_VALKEY_DIR'; if [ -f '$REMOTE_IMAGE_TAR' ]; then ts=\$(date +%Y%m%d%H%M%S); backup='${REMOTE_IMAGE_TAR%.tar}.before-'\$ts'.tar'; cp '$REMOTE_IMAGE_TAR' \"\$backup\"; echo \"已备份当前镜像 tar: \$(basename \"\$backup\")\"; fi"
 
 if [ "$BUILD_MODE" = "remote" ]; then
   REMOTE_SHA="$(ssh "$REMOTE_HOST" "sha256sum '$REMOTE_BUILD_TAR' | awk '{print \$1}'")"
@@ -536,6 +538,8 @@ run scp "$ROOT_DIR/deploy/easy-deploy/production/backend/compose.yaml.example" "
 run scp "$ROOT_DIR/deploy/easy-deploy/production/backend/.env.example" "$REMOTE_HOST:$REMOTE_BACKEND_DIR/.env.example"
 run scp -r "$ROOT_DIR/deploy/easy-deploy/production/backend/scripts" "$REMOTE_HOST:$REMOTE_BACKEND_DIR/"
 run scp "$ROOT_DIR/deploy/easy-deploy/production/gateway/Caddyfile.yuance.example" "$REMOTE_HOST:$REMOTE_GATEWAY_DIR/Caddyfile.yuance"
+run scp "$ROOT_DIR/deploy/easy-deploy/production/valkey/compose.yaml" "$REMOTE_HOST:$REMOTE_VALKEY_DIR/compose.yaml"
+run scp "$ROOT_DIR/deploy/easy-deploy/production/valkey/.env.example" "$REMOTE_HOST:$REMOTE_VALKEY_DIR/.env.example"
 
 REMOTE_SHA="$(ssh "$REMOTE_HOST" "sha256sum '$REMOTE_IMAGE_TAR' | awk '{print \$1}'")"
 if [ "$BUILD_MODE" = "remote" ]; then
@@ -555,7 +559,7 @@ if [ "$STOP_GRACE_PERIOD_EXPLICIT" = "1" ]; then
 fi
 
 run ssh "$REMOTE_HOST" \
-  "YUANCE_IMAGE='$IMAGE' YUANCE_RELEASE_IMAGE='$RELEASE_IMAGE' YUANCE_SOURCE_COMMIT='$SOURCE_COMMIT' YUANCE_REMOTE_IMAGE_TAR='$REMOTE_IMAGE_TAR' YUANCE_BACKEND_DIR='$REMOTE_BACKEND_DIR' YUANCE_KEEP_RELEASE_BACKUPS='$KEEP_RELEASE_BACKUPS' YUANCE_PRUNE_DANGLING_IMAGES='$PRUNE_DANGLING_IMAGES' YUANCE_SSE_DRAIN_TIMEOUT='$SSE_DRAIN_TIMEOUT' $REMOTE_STOP_GRACE_ENV YUANCE_STOP_GRACE_PERIOD_EXPLICIT='$STOP_GRACE_PERIOD_EXPLICIT' YUANCE_MAX_RELEASE_WINDOW='$MAX_RELEASE_WINDOW' YUANCE_BUILD_MODE='$BUILD_MODE' YUANCE_REMOTE_BUILD_DIR='$REMOTE_BUILD_DIR' sh -s" <<'REMOTE_SCRIPT'
+  "YUANCE_IMAGE='$IMAGE' YUANCE_RELEASE_IMAGE='$RELEASE_IMAGE' YUANCE_SOURCE_COMMIT='$SOURCE_COMMIT' YUANCE_REMOTE_IMAGE_TAR='$REMOTE_IMAGE_TAR' YUANCE_BACKEND_DIR='$REMOTE_BACKEND_DIR' YUANCE_VALKEY_DIR='$REMOTE_VALKEY_DIR' YUANCE_KEEP_RELEASE_BACKUPS='$KEEP_RELEASE_BACKUPS' YUANCE_PRUNE_DANGLING_IMAGES='$PRUNE_DANGLING_IMAGES' YUANCE_SSE_DRAIN_TIMEOUT='$SSE_DRAIN_TIMEOUT' $REMOTE_STOP_GRACE_ENV YUANCE_STOP_GRACE_PERIOD_EXPLICIT='$STOP_GRACE_PERIOD_EXPLICIT' YUANCE_MAX_RELEASE_WINDOW='$MAX_RELEASE_WINDOW' YUANCE_BUILD_MODE='$BUILD_MODE' YUANCE_REMOTE_BUILD_DIR='$REMOTE_BUILD_DIR' sh -s" <<'REMOTE_SCRIPT'
 # 整个远端流程包在函数中：shell 必须先读完整个函数体才执行，并以 </dev/null 调用，
 # 避免 docker compose run 等子进程读取标准输入、吞掉尚未读入的脚本（sh -s 按块缓冲读取脚本）。
 remote_main() {
@@ -566,6 +570,7 @@ RELEASE_IMAGE="${YUANCE_RELEASE_IMAGE:-$IMAGE}"
 SOURCE_COMMIT="${YUANCE_SOURCE_COMMIT:-unknown}"
 IMAGE_TAR="${YUANCE_REMOTE_IMAGE_TAR:?set YUANCE_REMOTE_IMAGE_TAR}"
 BACKEND_DIR="${YUANCE_BACKEND_DIR:?set YUANCE_BACKEND_DIR}"
+VALKEY_DIR="${YUANCE_VALKEY_DIR:?set YUANCE_VALKEY_DIR}"
 KEEP_RELEASE_BACKUPS="${YUANCE_KEEP_RELEASE_BACKUPS:-3}"
 PRUNE_DANGLING_IMAGES="${YUANCE_PRUNE_DANGLING_IMAGES:-0}"
 SSE_DRAIN_TIMEOUT="${YUANCE_SSE_DRAIN_TIMEOUT:-30s}"
@@ -684,6 +689,18 @@ trap 'handle_remote_signal 130' INT
 trap 'handle_remote_signal 143' TERM
 
 cleanup_transient_containers
+
+# Valkey 只承载聊天实时事件、在线状态与限流，不持久化；在停止 API 前确认其健康，失败时不影响线上 API。
+# 后端未配置 YUANCE_VALKEY_URL 时 API 以进程内模式运行，此处只同步配置、不启动 Valkey。
+if [ -s "$VALKEY_DIR/.env" ]; then
+  chmod 600 "$VALKEY_DIR/.env"
+  run_timeout "启动并等待 Valkey 健康" 150 docker compose --env-file "$VALKEY_DIR/.env" -f "$VALKEY_DIR/compose.yaml" up -d --wait --wait-timeout 120 valkey
+elif grep -Eq '^[[:space:]]*YUANCE_VALKEY_URL=[^[:space:]]' .env; then
+  echo "后端 .env 已配置 YUANCE_VALKEY_URL，但缺少 $VALKEY_DIR/.env，拒绝部署。" >&2
+  exit 1
+else
+  echo "未配置 Valkey：团队聊天以进程内模式运行。"
+fi
 
 printf '发布约束: sse_drain_timeout=%s stop_grace_period=%s max_release_window=%s\n' \
   "$SSE_DRAIN_TIMEOUT" "$STOP_GRACE_PERIOD" "$MAX_RELEASE_WINDOW"

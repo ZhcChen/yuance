@@ -3,7 +3,7 @@
 export SPEC_KIT_FEATURE = $(FEATURE)
 export SPEC_KIT_STAGE = $(STAGE)
 
-DEV_COMMANDS := help doctor setup prepare seed api web status check docker-doctor docker-build docker-up docker-down docker-logs docker-status docker-smoke
+DEV_COMMANDS := help doctor setup prepare seed api web status check docker-doctor docker-build docker-up docker-down docker-logs docker-status docker-smoke valkey-up valkey-down valkey-status
 DEV_TARGETS := $(addprefix dev-,$(DEV_COMMANDS))
 .PHONY: $(DEV_TARGETS) dev-verify
 

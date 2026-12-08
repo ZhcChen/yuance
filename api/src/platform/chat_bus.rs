@@ -157,6 +157,15 @@ impl ChatBus {
             }
         }
         spawn_subscriber(client, bus.subscriber_healthy.clone());
+        if bus.valkey.is_some() {
+            // 订阅在后台任务中建立；启动阶段短暂等待，使启动日志与 readyz 反映真实状态。
+            for _ in 0..20 {
+                if bus.subscriber_healthy.load(Ordering::Relaxed) {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+        }
         bus
     }
 
