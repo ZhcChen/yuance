@@ -694,12 +694,29 @@ cleanup_transient_containers
 # 后端未配置 YUANCE_VALKEY_URL 时 API 以进程内模式运行，此处只同步配置、不启动 Valkey。
 # 只判断取值是否为空及协议前缀，不回显取值（含密码）。
 VALKEY_CONFIGURED=0
-valkey_url_value="$(grep -E '^[[:space:]]*YUANCE_VALKEY_URL=' .env | tail -n 1 | sed -e 's/^[^=]*=//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e "s/^[\"']//" -e "s/[\"']\$//" || true)"
+# 读取 dotenv 中某个键的最后一次赋值（兼容 export 前缀与首尾引号），只用于比较，不输出。
+read_env_value() {
+  grep -E "^[[:space:]]*(export[[:space:]]+)?$1=" "$2" | tail -n 1 | sed -e 's/^[^=]*=//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e "s/^[\"']//" -e "s/[\"']\$//" || true
+}
+valkey_url_value="$(read_env_value YUANCE_VALKEY_URL .env)"
 if [ -n "$valkey_url_value" ]; then
   case "$valkey_url_value" in
-    redis://*|rediss://*) VALKEY_CONFIGURED=1 ;;
-    *) echo "后端 .env 的 YUANCE_VALKEY_URL 必须以 redis:// 或 rediss:// 开头，拒绝部署。" >&2; exit 1 ;;
+    redis://*) VALKEY_CONFIGURED=1 ;;
+    *) echo "后端 .env 的 YUANCE_VALKEY_URL 必须以 redis:// 开头（当前构建不支持 TLS），拒绝部署。" >&2; exit 1 ;;
   esac
+fi
+if [ "$VALKEY_CONFIGURED" = "1" ] && [ -s "$VALKEY_DIR/.env" ]; then
+  # 两份 .env 的密码必须一致，否则新 API 会降级运行；只比较，不回显。
+  case "$valkey_url_value" in
+    redis://*@*) valkey_url_password="$(printf '%s' "$valkey_url_value" | sed -e 's#^redis://##' -e 's#@.*$##' -e 's#^[^:]*:##')" ;;
+    *) valkey_url_password="" ;;
+  esac
+  if [ "$valkey_url_password" != "$(read_env_value VALKEY_PASSWORD "$VALKEY_DIR/.env")" ]; then
+    unset valkey_url_value valkey_url_password
+    echo "后端 YUANCE_VALKEY_URL 中的密码与 $VALKEY_DIR/.env 的 VALKEY_PASSWORD 不一致，拒绝部署。" >&2
+    exit 1
+  fi
+  unset valkey_url_password
 fi
 unset valkey_url_value
 if [ -s "$VALKEY_DIR/.env" ]; then
@@ -761,7 +778,7 @@ run_timeout "健康检查" "$MAX_RELEASE_WINDOW" ./scripts/90-healthcheck.sh
 # 配置了 Valkey 时要求新 API 实际连上（密码不一致等情况下 API 会静默降级，readyz 仍为 200）。
 if [ "$VALKEY_CONFIGURED" = "1" ]; then
   valkey_attempt=0
-  until docker exec yuance-api wget -qO- http://127.0.0.1:33033/api/readyz 2>/dev/null | grep -q '"valkey":"connected"'; do
+  until timeout 10s docker exec yuance-api wget -T 3 -qO- http://127.0.0.1:33033/api/readyz 2>/dev/null | grep -q '"valkey":"connected"'; do
     valkey_attempt=$((valkey_attempt + 1))
     if [ "$valkey_attempt" -ge 30 ]; then
       echo "新 API 已运行但未连上 Valkey（readyz valkey 不是 connected），聊天已降级为进程内模式；请核对两份 .env 的密码。" >&2

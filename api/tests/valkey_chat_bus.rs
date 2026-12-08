@@ -19,7 +19,7 @@ async fn valkey_bus_publishes_tracks_presence_and_limits() {
         eprintln!("YUANCE_TEST_VALKEY_URL 未设置，跳过 Valkey 适配器测试");
         return;
     };
-    let bus = ChatBus::connect(Some(url)).await;
+    let bus = ChatBus::connect(Some(url.clone())).await;
     for _ in 0..30 {
         if bus.status() == ValkeyStatus::Connected {
             break;
@@ -52,6 +52,34 @@ async fn valkey_bus_publishes_tracks_presence_and_limits() {
         }
     }
     assert!(limited >= 1, "Valkey rate limit should trigger");
+    // 限流计数必须真的落在 Valkey（而非静默退回进程内计数），且带不超过 2 秒的过期时间。
+    let mut connection = redis::Client::open(url)
+        .unwrap()
+        .get_multiplexed_async_connection()
+        .await
+        .unwrap();
+    let keys: Vec<String> = redis::cmd("KEYS")
+        .arg(format!("yuance:rl:chat:{user_id}:1:*"))
+        .query_async(&mut connection)
+        .await
+        .unwrap();
+    assert!(!keys.is_empty(), "rate limit key should exist in Valkey");
+    let mut total = 0;
+    for key in &keys {
+        let count: u64 = redis::cmd("GET")
+            .arg(key)
+            .query_async(&mut connection)
+            .await
+            .unwrap();
+        let ttl: i64 = redis::cmd("TTL")
+            .arg(key)
+            .query_async(&mut connection)
+            .await
+            .unwrap();
+        assert!((1..=2).contains(&ttl), "ttl={ttl}");
+        total += count;
+    }
+    assert_eq!(total, SEND_RATE_PER_SECOND + 3);
 }
 
 #[tokio::test]

@@ -237,7 +237,13 @@ async fn chat_events_are_pushed_over_the_topbar_stream() {
     let mut received = String::new();
     let deadline = tokio::time::Instant::now() + Duration::from_secs(3);
     // 进程内广播在并发测试间共享（各测试库的用户 id 可能相同），等到目标事件而非任意聊天事件。
-    while tokio::time::Instant::now() < deadline && !received.contains(r#""type":"message""#) {
+    let target = format!(r#""conversation_id":{conversation_id},"#);
+    let arrived = |received: &str| {
+        received
+            .lines()
+            .any(|line| line.contains(&target) && line.contains(r#""type":"message""#))
+    };
+    while tokio::time::Instant::now() < deadline && !arrived(&received) {
         if let Ok(Some(Ok(frame))) =
             tokio::time::timeout(Duration::from_millis(500), stream.frame()).await
             && let Ok(data) = frame.into_data()
@@ -427,7 +433,7 @@ async fn api_tokens_receive_no_chat_unread_count_or_chat_events() {
             .await
             .unwrap();
     }
-    send(
+    let (status, sent) = send(
         &app,
         "POST",
         &format!("/api/v1/chat/conversations/{conversation_id}/messages"),
@@ -435,6 +441,7 @@ async fn api_tokens_receive_no_chat_unread_count_or_chat_events() {
         Some(message("t-2", "Token 不应收到")),
     )
     .await;
+    assert_eq!(status, StatusCode::CREATED, "{sent}");
     let mut received = String::new();
     let deadline = tokio::time::Instant::now() + Duration::from_millis(1500);
     while tokio::time::Instant::now() < deadline {

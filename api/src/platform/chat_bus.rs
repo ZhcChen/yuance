@@ -306,12 +306,12 @@ fn rate_result(count: u64) -> AppResult<()> {
     Ok(())
 }
 
-/// 订阅 `yuance:rt` 并转发到本进程；断开后指数退避重连，期间发布走本地。
+/// 解析 Valkey 地址。当前构建未启用 TLS，只接受 `redis://`（Valkey 仅在 Docker 内网访问）。
 fn valkey_client(url: &str) -> redis::RedisResult<redis::Client> {
-    if !(url.starts_with("redis://") || url.starts_with("rediss://")) {
+    if !url.starts_with("redis://") {
         return Err(redis::RedisError::from((
             redis::ErrorKind::InvalidClientConfig,
-            "YUANCE_VALKEY_URL must start with redis:// or rediss://",
+            "YUANCE_VALKEY_URL must start with redis://",
         )));
     }
     redis::Client::open(url)
@@ -339,7 +339,7 @@ async fn new_manager(client: &redis::Client) -> Option<ConnectionManager> {
     }
 }
 
-/// 订阅任务：断线退避重连；订阅成功时若命令连接尚未建立（启动时 Valkey 未就绪），在此补建。
+/// 订阅 `yuance:rt` 并转发到本进程：断线指数退避重连，期间发布走本地；订阅成功时若命令连接尚未建立（启动时 Valkey 未就绪），在此补建。
 fn spawn_subscriber(
     client: redis::Client,
     healthy: Arc<AtomicBool>,
