@@ -47,6 +47,8 @@ pub use work_items_api::*;
 mod projects_api;
 pub use projects_api::*;
 mod account_api;
+mod chat_api;
+pub use chat_api::*;
 mod attachments_api;
 pub use account_api::*;
 use attachments_api::*;
@@ -627,6 +629,8 @@ pub struct TopbarStatusPayload {
     pub tasks_count: i64,
     pub bugs_count: i64,
     pub notifications_count: i64,
+    /// 聊天未读总数（会话列表与消息中心角标）。
+    pub chat_unread_count: i64,
     pub project_badges: Vec<TopbarProjectBadgePayload>,
     pub project_options: Vec<TopbarProjectOptionPayload>,
     pub system_links: Vec<SystemDashboardLinkPayload>,

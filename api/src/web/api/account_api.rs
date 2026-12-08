@@ -202,6 +202,7 @@ pub async fn get_topbar_status(
 
     ensure_api_token_scope(pool, &headers, user.id, api_tokens::SCOPE_NOTIFICATION_READ).await?;
     let notifications_count = notifications::unread_count(pool, user.id).await?;
+    let chat_unread_count = crate::domains::chat::total_unread(pool, user.id).await?;
     let current_project = current_project.map(|project| {
         let pending_count = project_badges
             .iter()
@@ -220,6 +221,7 @@ pub async fn get_topbar_status(
         tasks_count: work_item_counts.tasks,
         bugs_count: work_item_counts.bugs,
         notifications_count,
+        chat_unread_count,
         project_badges,
         project_options,
         system_links,
@@ -236,16 +238,46 @@ pub async fn topbar_events(
     let user_id = user.id;
     let release_version = app_release_version();
     let mut receiver = realtime::subscribe_user_realtime();
+    let mut chat_receiver = realtime::subscribe_chat_realtime();
+    let chat_bus = state.chat_bus.clone();
+    // 浏览器会话才记录聊天在线状态。
+    let track_presence = matches!(principal.kind, ApiPrincipalKind::Session);
+    if track_presence {
+        chat_bus.touch_presence(user_id).await;
+    }
     let stream = async_stream::stream! {
         yield Result::<Event, Infallible>::Ok(
             Event::default().event("release-version").data(release_version.clone())
         );
         yield Result::<Event, Infallible>::Ok(Event::default().event("topbar").data("connected"));
+        let mut presence_tick = tokio::time::interval(std::time::Duration::from_secs(20));
+        presence_tick.tick().await;
         loop {
             // 停机时结束流，避免优雅停机一直等待长连接。
             let next = tokio::select! {
                 biased;
                 _ = realtime::wait_for_shutdown() => None,
+                chat = chat_receiver.recv() => {
+                    match chat {
+                        Ok(event) => {
+                            if event.user_ids.contains(&user_id) {
+                                yield Result::<Event, Infallible>::Ok(Event::default().event("chat").data(event.payload));
+                            }
+                        }
+                        // 积压丢失事件时让客户端整体补拉。
+                        Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+                            yield Result::<Event, Infallible>::Ok(Event::default().event("chat").data(r#"{"type":"resync"}"#));
+                        }
+                        Err(tokio::sync::broadcast::error::RecvError::Closed) => {}
+                    }
+                    continue;
+                }
+                _ = presence_tick.tick() => {
+                    if track_presence {
+                        chat_bus.touch_presence(user_id).await;
+                    }
+                    continue;
+                }
                 message = receiver.recv() => Some(message),
             };
             let Some(next) = next else { break };

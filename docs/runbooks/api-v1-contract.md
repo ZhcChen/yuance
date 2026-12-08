@@ -618,6 +618,39 @@ per_page=10
 - `POST /api/v1/notifications/read-all` 会把当前用户全部未读消息标记为已读，并返回本次影响数量。
 - 新客户端不应把 `/web/messages/{id}/open` 当作业务协议；应使用通知 ID + 语义目标决定内部跳转。
 
+## 团队聊天
+
+私聊与群聊（`specs/014-team-chat`）。仅浏览器会话可用：携带 `Authorization: Bearer` 的请求一律返回 403；写操作要求 CSRF。
+
+```text
+GET    /api/v1/chat/contacts?q=
+GET    /api/v1/chat/conversations
+POST   /api/v1/chat/conversations/direct
+POST   /api/v1/chat/conversations/group
+GET    /api/v1/chat/conversations/{conversation_id}
+PATCH  /api/v1/chat/conversations/{conversation_id}
+POST   /api/v1/chat/conversations/{conversation_id}/members
+DELETE /api/v1/chat/conversations/{conversation_id}/members/{username}
+POST   /api/v1/chat/conversations/{conversation_id}/owner
+POST   /api/v1/chat/conversations/{conversation_id}/dissolve
+GET    /api/v1/chat/conversations/{conversation_id}/messages?after_seq=&before_seq=&limit=
+POST   /api/v1/chat/conversations/{conversation_id}/messages
+POST   /api/v1/chat/conversations/{conversation_id}/messages/{seq}/recall
+POST   /api/v1/chat/conversations/{conversation_id}/read
+POST   /api/v1/chat/conversations/{conversation_id}/uploads
+GET    /api/v1/chat/attachments/{attachment_id}/upload-url
+POST   /api/v1/chat/attachments/{attachment_id}/uploaded
+GET    /api/v1/chat/attachments/{attachment_id}/download-url
+```
+
+- 通讯录返回全部启用用户及在线状态；私聊 `direct` 以对方用户名取得或创建（两人唯一）；建群至少 1 名其他成员，上限 200 人。
+- 群管理：群主可改名、移出成员、转让群主、解散；任何成员可拉人；`DELETE .../members/{本人用户名}` 为退群，群主须先转让（只剩群主时退群即解散）。
+- 消息序号 `seq` 在会话内严格递增；`after_seq` 增量补拉（升序），`before_seq` 向前翻页；每次最多 100 条，只返回本人可见范围（重新入群后从入群时刻开始）。
+- 发送：`{client_msg_id, kind: text|image|file, body, mentions: [用户名], attachment_id?}`；新建返回 201，相同 `client_msg_id` 重复提交返回 200 与已有消息；每人每会话每秒最多 5 条，超出返回 429；文本不超过 5000 字。
+- 撤回：本人 2 分钟内；`read` 只前进不后退，返回当前已读序号。
+- 附件：先 `uploads` 登记（`chat` 目标），直传并 `uploaded` 确认后随消息发送；未发送的附件只有上传者可访问，已发送的附件按会话成员与可见范围校验，撤回后不可访问。
+- 实时：复用 `GET /api/v1/topbar/events`，新增 `chat` 事件，数据为 JSON：`{type: message|recall|read|conversation|resync, conversation_id?, seq?, username?}`；`resync` 表示需要整体补拉。`GET /api/v1/topbar/status` 增加 `chat_unread_count`。
+
 ## 测试存储校验
 
 ```text

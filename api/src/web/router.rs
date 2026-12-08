@@ -366,6 +366,59 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/v1/topbar/status", get(web::api::get_topbar_status))
         .route("/api/v1/dashboard", get(web::api::get_dashboard))
         .route("/api/v1/topbar/events", get(web::api::topbar_events))
+        // 团队聊天（specs/014-team-chat）
+        .route("/api/v1/chat/contacts", get(web::api::chat_contacts))
+        .route("/api/v1/chat/conversations", get(web::api::chat_conversations))
+        .route("/api/v1/chat/conversations/direct", post(web::api::chat_open_direct))
+        .route("/api/v1/chat/conversations/group", post(web::api::chat_create_group))
+        .route(
+            "/api/v1/chat/conversations/{conversation_id}",
+            get(web::api::chat_conversation_detail).patch(web::api::chat_rename_group),
+        )
+        .route(
+            "/api/v1/chat/conversations/{conversation_id}/members",
+            post(web::api::chat_add_members),
+        )
+        .route(
+            "/api/v1/chat/conversations/{conversation_id}/members/{username}",
+            delete(web::api::chat_remove_member),
+        )
+        .route(
+            "/api/v1/chat/conversations/{conversation_id}/owner",
+            post(web::api::chat_transfer_owner),
+        )
+        .route(
+            "/api/v1/chat/conversations/{conversation_id}/dissolve",
+            post(web::api::chat_dissolve_group),
+        )
+        .route(
+            "/api/v1/chat/conversations/{conversation_id}/messages",
+            get(web::api::chat_messages).post(web::api::chat_send_message),
+        )
+        .route(
+            "/api/v1/chat/conversations/{conversation_id}/messages/{seq}/recall",
+            post(web::api::chat_recall_message),
+        )
+        .route(
+            "/api/v1/chat/conversations/{conversation_id}/read",
+            post(web::api::chat_mark_read),
+        )
+        .route(
+            "/api/v1/chat/conversations/{conversation_id}/uploads",
+            post(web::api::chat_create_upload),
+        )
+        .route(
+            "/api/v1/chat/attachments/{attachment_id}/upload-url",
+            get(web::api::chat_upload_url),
+        )
+        .route(
+            "/api/v1/chat/attachments/{attachment_id}/uploaded",
+            post(web::api::chat_mark_uploaded),
+        )
+        .route(
+            "/api/v1/chat/attachments/{attachment_id}/download-url",
+            get(web::api::chat_download_url),
+        )
         .route("/api/v1/search", get(web::api::search))
         .route(
             "/api/v1/projects/{project_key}",
