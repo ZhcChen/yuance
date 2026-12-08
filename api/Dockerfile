@@ -48,6 +48,7 @@ RUN apt-get update \
 
 COPY Cargo.toml Cargo.lock ./
 COPY api/Cargo.toml api/Cargo.toml
+COPY api/build.rs api/build.rs
 COPY tools/yuance-agent-cli/Cargo.toml tools/yuance-agent-cli/Cargo.toml
 COPY api/src api/src
 COPY tools/yuance-agent-cli/src tools/yuance-agent-cli/src

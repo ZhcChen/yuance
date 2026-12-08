@@ -11,7 +11,7 @@
 use std::{
     collections::{BTreeSet, HashMap},
     sync::{
-        Arc, Mutex,
+        Arc, Mutex, RwLock,
         atomic::{AtomicBool, Ordering},
     },
     time::{Duration, Instant},
@@ -68,7 +68,8 @@ struct LocalState {
 /// 聊天总线；克隆开销小，可放入 `AppState`。
 #[derive(Clone)]
 pub struct ChatBus {
-    valkey: Option<ConnectionManager>,
+    /// 命令连接；启动时连不上为空，由订阅任务在 Valkey 恢复后补建。
+    valkey: Arc<RwLock<Option<ConnectionManager>>>,
     configured: bool,
     /// Valkey 订阅是否正常（由订阅任务维护）；为假时发布走本地。
     subscriber_healthy: Arc<AtomicBool>,
@@ -90,19 +91,12 @@ impl Default for ChatBus {
     }
 }
 
-/// 读取并校验 `YUANCE_VALKEY_URL`（为空表示不使用 Valkey）。
-pub fn valkey_url_from_env() -> AppResult<Option<String>> {
+/// 读取 `YUANCE_VALKEY_URL`（为空表示不使用 Valkey）。格式错误不阻止启动：
+/// `connect` 会记录告警并降级为进程内实现，就绪检查显示 `unavailable`。
+pub fn valkey_url_from_env() -> Option<String> {
     let value = std::env::var("YUANCE_VALKEY_URL").unwrap_or_default();
     let value = value.trim();
-    if value.is_empty() {
-        return Ok(None);
-    }
-    if !(value.starts_with("redis://") || value.starts_with("rediss://")) {
-        return Err(AppError::Config(
-            "YUANCE_VALKEY_URL 必须以 redis:// 或 rediss:// 开头".to_string(),
-        ));
-    }
-    Ok(Some(value.to_string()))
+    (!value.is_empty()).then(|| value.to_string())
 }
 
 fn now_epoch_seconds() -> u64 {
@@ -116,7 +110,7 @@ impl ChatBus {
     /// 纯进程内实现（测试与未配置 Valkey 时）。
     pub fn local() -> Self {
         Self {
-            valkey: None,
+            valkey: Arc::new(RwLock::new(None)),
             configured: false,
             subscriber_healthy: Arc::new(AtomicBool::new(false)),
             local: Arc::new(Mutex::new(LocalState::default())),
@@ -130,34 +124,23 @@ impl ChatBus {
         };
         let mut bus = Self::local();
         bus.configured = true;
-        let client = match redis::Client::open(url.as_str()) {
+        let client = match valkey_client(&url) {
             Ok(client) => client,
             Err(error) => {
-                tracing::warn!(%error, "invalid Valkey url, chat bus falls back to in-process");
+                // 不记录 URL 本身，避免把密码写入日志。
+                tracing::warn!(%error, "invalid YUANCE_VALKEY_URL, chat bus falls back to in-process");
                 return bus;
             }
         };
-        let config = redis::aio::ConnectionManagerConfig::new()
-            .set_connection_timeout(Some(Duration::from_secs(2)))
-            .set_response_timeout(Some(VALKEY_TIMEOUT));
-        match tokio::time::timeout(
-            Duration::from_secs(3),
-            ConnectionManager::new_with_config(client.clone(), config),
-        )
-        .await
-        {
-            Ok(Ok(manager)) => bus.valkey = Some(manager),
-            Ok(Err(error)) => {
-                tracing::warn!(%error, "Valkey unavailable at startup, chat bus falls back to in-process");
-            }
-            Err(_) => {
-                tracing::warn!(
-                    "Valkey connection timed out at startup, chat bus falls back to in-process"
-                );
-            }
+        if let Some(manager) = new_manager(&client).await {
+            bus.set_manager(manager);
+        } else {
+            tracing::warn!(
+                "Valkey unavailable at startup, chat bus falls back to in-process and keeps retrying"
+            );
         }
-        spawn_subscriber(client, bus.subscriber_healthy.clone());
-        if bus.valkey.is_some() {
+        spawn_subscriber(client, bus.subscriber_healthy.clone(), bus.valkey.clone());
+        if bus.manager().is_some() {
             // 订阅在后台任务中建立；启动阶段短暂等待，使启动日志与 readyz 反映真实状态。
             for _ in 0..20 {
                 if bus.subscriber_healthy.load(Ordering::Relaxed) {
@@ -169,10 +152,20 @@ impl ChatBus {
         bus
     }
 
+    fn manager(&self) -> Option<ConnectionManager> {
+        self.valkey.read().ok().and_then(|slot| slot.clone())
+    }
+
+    fn set_manager(&self, manager: ConnectionManager) {
+        if let Ok(mut slot) = self.valkey.write() {
+            *slot = Some(manager);
+        }
+    }
+
     pub fn status(&self) -> ValkeyStatus {
         if !self.configured {
             ValkeyStatus::Disabled
-        } else if self.valkey.is_some() && self.subscriber_healthy.load(Ordering::Relaxed) {
+        } else if self.manager().is_some() && self.subscriber_healthy.load(Ordering::Relaxed) {
             ValkeyStatus::Connected
         } else {
             ValkeyStatus::Unavailable
@@ -190,7 +183,7 @@ impl ChatBus {
             return;
         }
         let payload = payload.to_string();
-        if let Some(manager) = self.valkey.clone()
+        if let Some(manager) = self.manager()
             && self.subscriber_healthy.load(Ordering::Relaxed)
         {
             let wire = serde_json::to_string(&WireEvent {
@@ -216,7 +209,7 @@ impl ChatBus {
         if let Ok(mut local) = self.local.lock() {
             local.presence.insert(user_id, Instant::now());
         }
-        if let Some(mut manager) = self.valkey.clone() {
+        if let Some(mut manager) = self.manager() {
             let key = format!("yuance:presence:{user_id}");
             let _: Result<Result<(), _>, _> = tokio::time::timeout(
                 VALKEY_TIMEOUT,
@@ -231,7 +224,7 @@ impl ChatBus {
         if user_ids.is_empty() {
             return BTreeSet::new();
         }
-        if let Some(mut manager) = self.valkey.clone() {
+        if let Some(mut manager) = self.manager() {
             let keys: Vec<String> = user_ids
                 .iter()
                 .map(|user_id| format!("yuance:presence:{user_id}"))
@@ -265,16 +258,20 @@ impl ChatBus {
     /// 发送限流：每人每会话每秒最多 `SEND_RATE_PER_SECOND` 条；超限返回 429。
     pub async fn check_send_rate(&self, user_id: i64, conversation_id: i64) -> AppResult<()> {
         let second = now_epoch_seconds();
-        if let Some(mut manager) = self.valkey.clone() {
+        if let Some(mut manager) = self.manager() {
             let key = format!("yuance:rl:chat:{user_id}:{conversation_id}:{second}");
-            let counted: Result<Result<u64, _>, _> = tokio::time::timeout(VALKEY_TIMEOUT, async {
-                let count: u64 = manager.incr(&key, 1).await?;
-                if count == 1 {
-                    let _: () = manager.expire(&key, 2).await?;
-                }
-                Ok::<u64, redis::RedisError>(count)
-            })
+            // INCR 与 EXPIRE 在同一个 MULTI 事务中执行，避免计数键残留不过期。
+            let counted: Result<Result<(u64,), _>, _> = tokio::time::timeout(
+                VALKEY_TIMEOUT,
+                redis::pipe()
+                    .atomic()
+                    .incr(&key, 1)
+                    .expire(&key, 2)
+                    .ignore()
+                    .query_async(&mut manager),
+            )
             .await;
+            let counted = counted.map(|result| result.map(|(count,)| count));
             if let Ok(Ok(count)) = counted {
                 return rate_result(count);
             }
@@ -310,13 +307,71 @@ fn rate_result(count: u64) -> AppResult<()> {
 }
 
 /// 订阅 `yuance:rt` 并转发到本进程；断开后指数退避重连，期间发布走本地。
-fn spawn_subscriber(client: redis::Client, healthy: Arc<AtomicBool>) {
+fn valkey_client(url: &str) -> redis::RedisResult<redis::Client> {
+    if !(url.starts_with("redis://") || url.starts_with("rediss://")) {
+        return Err(redis::RedisError::from((
+            redis::ErrorKind::InvalidClientConfig,
+            "YUANCE_VALKEY_URL must start with redis:// or rediss://",
+        )));
+    }
+    redis::Client::open(url)
+}
+
+async fn new_manager(client: &redis::Client) -> Option<ConnectionManager> {
+    let config = redis::aio::ConnectionManagerConfig::new()
+        .set_connection_timeout(Some(Duration::from_secs(2)))
+        .set_response_timeout(Some(VALKEY_TIMEOUT));
+    match tokio::time::timeout(
+        Duration::from_secs(3),
+        ConnectionManager::new_with_config(client.clone(), config),
+    )
+    .await
+    {
+        Ok(Ok(manager)) => Some(manager),
+        Ok(Err(error)) => {
+            tracing::warn!(%error, "Valkey command connection failed");
+            None
+        }
+        Err(_) => {
+            tracing::warn!("Valkey command connection timed out");
+            None
+        }
+    }
+}
+
+/// 订阅任务：断线退避重连；订阅成功时若命令连接尚未建立（启动时 Valkey 未就绪），在此补建。
+fn spawn_subscriber(
+    client: redis::Client,
+    healthy: Arc<AtomicBool>,
+    manager_slot: Arc<RwLock<Option<ConnectionManager>>>,
+) {
     tokio::spawn(async move {
         let mut backoff = Duration::from_millis(500);
         loop {
             match client.get_async_pubsub().await {
                 Ok(mut pubsub) => match pubsub.subscribe(CHANNEL).await {
                     Ok(()) => {
+                        let missing = manager_slot
+                            .read()
+                            .map(|slot| slot.is_none())
+                            .unwrap_or(false);
+                        if missing {
+                            let Some(manager) = new_manager(&client).await else {
+                                // 命令连接补建失败：放弃本次订阅，退避后整体重试。
+                                drop(pubsub);
+                                healthy.store(false, Ordering::Relaxed);
+                                tokio::select! {
+                                    _ = realtime::wait_for_shutdown() => return,
+                                    _ = tokio::time::sleep(backoff) => {}
+                                }
+                                backoff = (backoff * 2).min(Duration::from_secs(15));
+                                continue;
+                            };
+                            if let Ok(mut slot) = manager_slot.write() {
+                                *slot = Some(manager);
+                            }
+                            tracing::info!("Valkey command connection established");
+                        }
                         healthy.store(true, Ordering::Relaxed);
                         backoff = Duration::from_millis(500);
                         let mut stream = pubsub.on_message();

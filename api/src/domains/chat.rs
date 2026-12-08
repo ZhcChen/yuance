@@ -1049,6 +1049,10 @@ pub async fn recall_message(
 ) -> AppResult<ChatChange> {
     let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
     require_active_member(&mut tx, conversation_id, actor_user_id).await?;
+    // 解散后的群历史只读，撤回同样不允许。
+    if conversation_row(&mut tx, conversation_id).await?.status != "active" {
+        return Err(AppError::Conflict("群聊已解散".to_string()));
+    }
     let row = sqlx::query_as::<_, (Option<i64>, Option<String>, i64)>(
         r#"
         SELECT sender_user_id, recalled_at,

@@ -202,7 +202,12 @@ pub async fn get_topbar_status(
 
     ensure_api_token_scope(pool, &headers, user.id, api_tokens::SCOPE_NOTIFICATION_READ).await?;
     let notifications_count = notifications::unread_count(pool, user.id).await?;
-    let chat_unread_count = crate::domains::chat::total_unread(pool, user.id).await?;
+    // 聊天不对 API Token 开放（FR-012）：Token 请求不返回聊天未读数。
+    let chat_unread_count = if api_tokens::bearer_token(&headers).is_none() {
+        crate::domains::chat::total_unread(pool, user.id).await?
+    } else {
+        0
+    };
     let current_project = current_project.map(|project| {
         let pending_count = project_badges
             .iter()
@@ -260,15 +265,16 @@ pub async fn topbar_events(
                 chat = chat_receiver.recv() => {
                     match chat {
                         Ok(event) => {
-                            if event.user_ids.contains(&user_id) {
+                            // 聊天事件只推给浏览器会话，API Token 连接不接收（FR-012）。
+                            if track_presence && event.user_ids.contains(&user_id) {
                                 yield Result::<Event, Infallible>::Ok(Event::default().event("chat").data(event.payload));
                             }
                         }
                         // 积压丢失事件时让客户端整体补拉。
-                        Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+                        Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) if track_presence => {
                             yield Result::<Event, Infallible>::Ok(Event::default().event("chat").data(r#"{"type":"resync"}"#));
                         }
-                        Err(tokio::sync::broadcast::error::RecvError::Closed) => {}
+                        Err(_) => {}
                     }
                     continue;
                 }

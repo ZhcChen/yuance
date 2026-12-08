@@ -236,7 +236,8 @@ async fn chat_events_are_pushed_over_the_topbar_stream() {
     .await;
     let mut received = String::new();
     let deadline = tokio::time::Instant::now() + Duration::from_secs(3);
-    while tokio::time::Instant::now() < deadline && !received.contains("event: chat") {
+    // 进程内广播在并发测试间共享（各测试库的用户 id 可能相同），等到目标事件而非任意聊天事件。
+    while tokio::time::Instant::now() < deadline && !received.contains(r#""type":"message""#) {
         if let Ok(Some(Ok(frame))) =
             tokio::time::timeout(Duration::from_millis(500), stream.frame()).await
             && let Ok(data) = frame.into_data()
@@ -348,4 +349,101 @@ async fn chat_attachments_are_limited_to_members_and_visible_after_send() {
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT);
+}
+
+#[tokio::test]
+async fn api_tokens_receive_no_chat_unread_count_or_chat_events() {
+    let pool = test_pool().await;
+    let admin = bootstrap_admin_session(&pool).await;
+    let erin = create_user(&pool, "api_erin", "member").await;
+    let app = build_router(AppState::new(test_settings(), Some(pool.clone())));
+    let (status, created) = send(
+        &app,
+        "POST",
+        "/api/v1/me/tokens",
+        &erin.cookie,
+        Some(serde_json::json!({
+            "name": "顶栏只读",
+            "scopes": ["notification:read", "project:read", "work_item:read"],
+            "project_scope": "all"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let bearer = format!("Bearer {}", created["data"]["raw_token"].as_str().unwrap());
+    let (_, body) = send(
+        &app,
+        "POST",
+        "/api/v1/chat/conversations/direct",
+        &admin.cookie,
+        Some(serde_json::json!({ "username": "api_erin" })),
+    )
+    .await;
+    let conversation_id = body["data"]["conversation"]["id"].as_i64().unwrap();
+    send(
+        &app,
+        "POST",
+        &format!("/api/v1/chat/conversations/{conversation_id}/messages"),
+        &admin.cookie,
+        Some(message("t-1", "只给浏览器看")),
+    )
+    .await;
+
+    // 浏览器会话能看到聊天未读，API Token 看不到（FR-012）。
+    let (_, by_cookie) = send(&app, "GET", "/api/v1/topbar/status", &erin.cookie, None).await;
+    assert_eq!(by_cookie["data"]["chat_unread_count"], 1);
+    let response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/topbar/status")
+                .header(header::AUTHORIZATION, &bearer)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    let by_token: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(by_token["data"]["chat_unread_count"], 0, "{by_token}");
+
+    // Token 订阅的事件流收不到聊天事件。
+    let response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/topbar/events")
+                .header(header::AUTHORIZATION, &bearer)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let mut stream = response.into_body();
+    for _ in 0..2 {
+        tokio::time::timeout(Duration::from_secs(2), stream.frame())
+            .await
+            .unwrap();
+    }
+    send(
+        &app,
+        "POST",
+        &format!("/api/v1/chat/conversations/{conversation_id}/messages"),
+        &admin.cookie,
+        Some(message("t-2", "Token 不应收到")),
+    )
+    .await;
+    let mut received = String::new();
+    let deadline = tokio::time::Instant::now() + Duration::from_millis(1500);
+    while tokio::time::Instant::now() < deadline {
+        if let Ok(Some(Ok(frame))) =
+            tokio::time::timeout(Duration::from_millis(300), stream.frame()).await
+            && let Ok(data) = frame.into_data()
+        {
+            received.push_str(&String::from_utf8_lossy(&data));
+        }
+    }
+    assert!(!received.contains("event: chat"), "{received}");
 }

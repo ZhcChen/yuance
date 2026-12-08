@@ -915,4 +915,10 @@ test('元策专用 Valkey 独立 compose、不发布端口，并在停止 API �
   assert.ok(lock >= 0 && lock < valkeyUp && valkeyUp < stopApi, 'Valkey 须在持锁后、停止 API 前确认健康');
   assert.match(remoteScript, /up -d --wait --wait-timeout \d+ valkey/);
   assert.match(remoteScript, /已配置 YUANCE_VALKEY_URL，但缺少 \$VALKEY_DIR\/\.env，拒绝部署/);
+  const formatCheck = remoteScript.indexOf('必须以 redis:// 或 rediss:// 开头，拒绝部署');
+  assert.ok(formatCheck >= 0 && formatCheck < stopApi, 'Valkey 地址格式须在停止 API 前校验，避免新 API 启动即失败');
+  assert.doesNotMatch(remoteScript, /echo[^\n]*\$valkey_url_value/, '不得回显 Valkey 地址（含密码）');
+  const healthcheck = remoteScript.indexOf('./scripts/90-healthcheck.sh');
+  const connectedCheck = remoteScript.indexOf('"valkey":"connected"');
+  assert.ok(healthcheck >= 0 && healthcheck < connectedCheck, '新 API 健康后须确认已连上 Valkey');
 });

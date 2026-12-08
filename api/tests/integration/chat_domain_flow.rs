@@ -328,12 +328,19 @@ async fn group_management_permissions() {
             .iter()
             .all(|c| c.id != group)
     );
-    // 新群主解散后不能再发送，历史仍可读。
+    // 新群主解散后不能再发送、不能撤回（历史只读），历史仍可读。
+    let (last, _, _) = chat::send_message(&pool, hank.user_id, group, text("d-0", "解散前"))
+        .await
+        .unwrap();
     chat::dissolve_group(&pool, hank.user_id, group)
         .await
         .unwrap();
     assert!(matches!(
         chat::send_message(&pool, hank.user_id, group, text("d-1", "还在吗")).await,
+        Err(AppError::Conflict(_))
+    ));
+    assert!(matches!(
+        chat::recall_message(&pool, hank.user_id, group, last.seq).await,
         Err(AppError::Conflict(_))
     ));
     let history = chat::list_messages(&pool, hank.user_id, group, Some(0), None, 50)

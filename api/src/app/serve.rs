@@ -19,7 +19,7 @@ pub async fn run(args: ServeArgs) -> AppResult<()> {
     );
 
     let chat_bus = crate::platform::chat_bus::ChatBus::connect(
-        crate::platform::chat_bus::valkey_url_from_env()?,
+        crate::platform::chat_bus::valkey_url_from_env(),
     )
     .await;
     tracing::info!(valkey = chat_bus.status().as_str(), "chat bus ready");

@@ -68,3 +68,10 @@ async fn unreachable_valkey_degrades_to_in_process() {
     assert_eq!(event.user_ids, vec![55]);
     assert!(bus.check_send_rate(55, 1).await.is_ok());
 }
+
+#[tokio::test]
+async fn malformed_valkey_url_degrades_instead_of_failing() {
+    let bus = ChatBus::connect(Some("yuance-valkey:6379".to_string())).await;
+    assert_eq!(bus.status(), ValkeyStatus::Unavailable);
+    assert!(bus.check_send_rate(77, 1).await.is_ok());
+}

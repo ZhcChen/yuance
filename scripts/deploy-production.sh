@@ -692,10 +692,20 @@ cleanup_transient_containers
 
 # Valkey 只承载聊天实时事件、在线状态与限流，不持久化；在停止 API 前确认其健康，失败时不影响线上 API。
 # 后端未配置 YUANCE_VALKEY_URL 时 API 以进程内模式运行，此处只同步配置、不启动 Valkey。
+# 只判断取值是否为空及协议前缀，不回显取值（含密码）。
+VALKEY_CONFIGURED=0
+valkey_url_value="$(grep -E '^[[:space:]]*YUANCE_VALKEY_URL=' .env | tail -n 1 | sed -e 's/^[^=]*=//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e "s/^[\"']//" -e "s/[\"']\$//" || true)"
+if [ -n "$valkey_url_value" ]; then
+  case "$valkey_url_value" in
+    redis://*|rediss://*) VALKEY_CONFIGURED=1 ;;
+    *) echo "后端 .env 的 YUANCE_VALKEY_URL 必须以 redis:// 或 rediss:// 开头，拒绝部署。" >&2; exit 1 ;;
+  esac
+fi
+unset valkey_url_value
 if [ -s "$VALKEY_DIR/.env" ]; then
   chmod 600 "$VALKEY_DIR/.env"
   run_timeout "启动并等待 Valkey 健康" 150 docker compose --env-file "$VALKEY_DIR/.env" -f "$VALKEY_DIR/compose.yaml" up -d --wait --wait-timeout 120 valkey
-elif grep -Eq '^[[:space:]]*YUANCE_VALKEY_URL=[^[:space:]]' .env; then
+elif [ "$VALKEY_CONFIGURED" = "1" ]; then
   echo "后端 .env 已配置 YUANCE_VALKEY_URL，但缺少 $VALKEY_DIR/.env，拒绝部署。" >&2
   exit 1
 else
@@ -747,6 +757,20 @@ docker tag "$RELEASE_TAG" "$IMAGE"
 run_timeout "重建并启动 api 容器" 300 docker compose --env-file .env -f compose.yaml up -d --force-recreate --remove-orphans api
 run_timeout "Compose 状态" 60 docker compose --env-file .env -f compose.yaml ps
 run_timeout "健康检查" "$MAX_RELEASE_WINDOW" ./scripts/90-healthcheck.sh
+
+# 配置了 Valkey 时要求新 API 实际连上（密码不一致等情况下 API 会静默降级，readyz 仍为 200）。
+if [ "$VALKEY_CONFIGURED" = "1" ]; then
+  valkey_attempt=0
+  until docker exec yuance-api wget -qO- http://127.0.0.1:33033/api/readyz 2>/dev/null | grep -q '"valkey":"connected"'; do
+    valkey_attempt=$((valkey_attempt + 1))
+    if [ "$valkey_attempt" -ge 30 ]; then
+      echo "新 API 已运行但未连上 Valkey（readyz valkey 不是 connected），聊天已降级为进程内模式；请核对两份 .env 的密码。" >&2
+      exit 1
+    fi
+    sleep 1
+  done
+  echo "新 API 已连上 Valkey。"
+fi
 
 latest="$(docker image inspect "$IMAGE" --format '{{.Id}}')"
 running="$(docker inspect yuance-api --format '{{.Image}}')"
