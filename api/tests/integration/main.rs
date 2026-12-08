@@ -10,6 +10,7 @@ mod audit_flow;
 mod auth_cache_flow;
 mod auth_csrf_refresh_flow;
 mod auth_security_flow;
+mod chat_domain_flow;
 mod cli_files_flow;
 mod cli_migrate_flow;
 mod cli_seed_flow;

@@ -230,6 +230,7 @@ pub async fn file_object_has_protecting_references_in_tx(
                       SELECT 1 FROM work_item_comments c WHERE c.id = fa.target_id AND c.deleted_at IS NULL
                   ))
                   OR fa.target_type = 'draft'
+                  OR fa.target_type = 'chat'
               )
         ) OR EXISTS (
             SELECT 1 FROM system_release_assets sra WHERE sra.file_object_id = ?1
@@ -2092,8 +2093,9 @@ fn validate_target_type(target_type: &str) -> AppResult<&'static str> {
         "comment" => Ok("comment"),
         "project_resource" => Ok("project_resource"),
         "draft" => Ok("draft"),
+        "chat" => Ok("chat"),
         _ => Err(AppError::BadRequest(
-            "附件目标类型只能是 project / work_item / comment / project_resource / draft"
+            "附件目标类型只能是 project / work_item / comment / project_resource / draft / chat"
                 .to_string(),
         )),
     }

@@ -2,6 +2,7 @@ pub mod api_tokens;
 pub mod audit;
 pub mod auth;
 pub mod bootstrap;
+pub mod chat;
 pub mod database_stats;
 pub mod files;
 pub mod notifications;
