@@ -2262,6 +2262,7 @@ pub(super) fn work_item_payload(item: projects::WorkItemSummary) -> WorkItemPayl
         assignee: item.assignee_display_name,
         due_date: item.due_date,
         updated_at: item.updated_at,
+        created_at: item.created_at,
     }
 }
 

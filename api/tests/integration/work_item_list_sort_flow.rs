@@ -68,6 +68,15 @@ async fn work_item_list_view_defaults_to_newest_created_first() {
         .filter_map(|item| item["key"].as_str())
         .collect();
     assert_eq!(&keys[..2], &[newer.as_str(), older.as_str()], "{keys:?}");
+    // 列表项携带创建时间，供列表“创建”列展示。
+    assert_eq!(
+        body["data"]["items"][0]["created_at"],
+        "2099-02-01 00:00:00"
+    );
+    assert_eq!(
+        body["data"]["items"][1]["created_at"],
+        "2099-01-01 00:00:00"
+    );
 
     // 显式选择“最近更新”仍按更新时间排序。
     let (_, body) = send(

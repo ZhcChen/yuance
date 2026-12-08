@@ -898,7 +898,9 @@ h2 {
 .work-item-table .work-item-row { display: table-row; }
 .work-item-table .work-table-select { width: 54px; min-width: 54px; padding-right: 10px; padding-left: 10px; }
 .work-item-table td { white-space: nowrap; }
-.work-item-table .work-table-title { min-width: 220px; white-space: normal; }
+.work-item-table .work-table-title { min-width: 140px; white-space: normal; }
+/* 创建 / 更新时间列收紧内边距，1280 宽度下表格不出现横向滚动。 */
+.work-item-table .work-table-time { padding-left: 8px; padding-right: 8px; font-variant-numeric: tabular-nums; }
 .work-table-key { display: inline-flex; align-items: center; gap: 8px; }
 .work-table-key code { color: var(--yc-muted-strong); font-size: 12px; }
 .work-table-title-link { display: -webkit-box; overflow: hidden; color: var(--yc-text); font-size: 14px; font-weight: 750; line-height: 20px; text-decoration: none; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }

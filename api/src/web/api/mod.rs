@@ -351,6 +351,7 @@ pub struct WorkItemPayload {
     pub assignee: String,
     pub due_date: String,
     pub updated_at: String,
+    pub created_at: String,
 }
 
 #[derive(Debug, Serialize)]

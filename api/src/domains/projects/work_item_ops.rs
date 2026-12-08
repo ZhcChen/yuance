@@ -443,6 +443,7 @@ pub async fn list_project_work_items(
             String,
             String,
             String,
+            String,
         ),
     >(
         r#"
@@ -457,7 +458,8 @@ pub async fn list_project_work_items(
                 p.name AS project_name,
                 COALESCE(assignee.display_name, '') AS assignee_display_name,
                 COALESCE(wi.due_date, '') AS due_date,
-                wi.updated_at
+                wi.updated_at,
+                wi.created_at
             FROM work_items wi
             JOIN projects p ON p.id = wi.project_id
             LEFT JOIN users assignee ON assignee.id = wi.assignee_user_id
@@ -487,6 +489,7 @@ pub async fn list_project_work_items(
                 assignee_display_name,
                 due_date,
                 updated_at,
+                created_at,
             )| WorkItemSummary {
                 id,
                 item_key,
@@ -499,6 +502,7 @@ pub async fn list_project_work_items(
                 assignee_display_name,
                 due_date,
                 updated_at,
+                created_at,
             },
         )
         .collect())
@@ -556,7 +560,8 @@ pub async fn list_work_item_summaries_filtered_paginated(
                 p.name AS project_name,
                 COALESCE(assignee.display_name, '') AS assignee_display_name,
                 COALESCE(wi.due_date, '') AS due_date,
-                wi.updated_at
+                wi.updated_at,
+                wi.created_at
             FROM work_items wi
             JOIN projects p ON p.id = wi.project_id
             LEFT JOIN users assignee ON assignee.id = wi.assignee_user_id
@@ -583,6 +588,7 @@ pub async fn list_work_item_summaries_filtered_paginated(
         _,
         (
             i64,
+            String,
             String,
             String,
             String,
@@ -622,6 +628,7 @@ pub async fn list_work_item_summaries_filtered_paginated(
                 assignee_display_name,
                 due_date,
                 updated_at,
+                created_at,
             )| WorkItemSummary {
                 id,
                 item_key,
@@ -634,6 +641,7 @@ pub async fn list_work_item_summaries_filtered_paginated(
                 assignee_display_name,
                 due_date,
                 updated_at,
+                created_at,
             },
         )
         .collect();
@@ -713,7 +721,8 @@ pub async fn list_work_item_summaries_filtered_for_user_paginated(
                 p.name AS project_name,
                 COALESCE(assignee.display_name, '') AS assignee_display_name,
                 COALESCE(wi.due_date, '') AS due_date,
-                wi.updated_at
+                wi.updated_at,
+                wi.created_at
             FROM work_items wi
             JOIN projects p ON p.id = wi.project_id
             JOIN project_members pm ON pm.project_id = p.id
@@ -742,6 +751,7 @@ pub async fn list_work_item_summaries_filtered_for_user_paginated(
         _,
         (
             i64,
+            String,
             String,
             String,
             String,
@@ -782,6 +792,7 @@ pub async fn list_work_item_summaries_filtered_for_user_paginated(
                 assignee_display_name,
                 due_date,
                 updated_at,
+                created_at,
             )| WorkItemSummary {
                 id,
                 item_key,
@@ -794,6 +805,7 @@ pub async fn list_work_item_summaries_filtered_for_user_paginated(
                 assignee_display_name,
                 due_date,
                 updated_at,
+                created_at,
             },
         )
         .collect();
@@ -884,6 +896,7 @@ pub async fn list_assigned_work_item_summaries(
             String,
             String,
             String,
+            String,
         ),
     >(
         r#"
@@ -898,7 +911,8 @@ pub async fn list_assigned_work_item_summaries(
                 p.name AS project_name,
                 COALESCE(u.display_name, '') AS assignee_display_name,
                 COALESCE(wi.due_date, '') AS due_date,
-                wi.updated_at
+                wi.updated_at,
+                wi.created_at
             FROM work_items wi
             JOIN projects p ON p.id = wi.project_id
             LEFT JOIN users u ON u.id = wi.assignee_user_id
@@ -928,6 +942,7 @@ pub async fn list_assigned_work_item_summaries(
                 assignee_display_name,
                 due_date,
                 updated_at,
+                created_at,
             )| WorkItemSummary {
                 id,
                 item_key,
@@ -940,6 +955,7 @@ pub async fn list_assigned_work_item_summaries(
                 assignee_display_name,
                 due_date,
                 updated_at,
+                created_at,
             },
         )
         .collect())

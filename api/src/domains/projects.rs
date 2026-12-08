@@ -149,6 +149,7 @@ pub struct WorkItemSummary {
     pub assignee_display_name: String,
     pub due_date: String,
     pub updated_at: String,
+    pub created_at: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
