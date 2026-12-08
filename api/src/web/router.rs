@@ -88,6 +88,12 @@ pub fn build_router(state: AppState) -> Router {
         .route("/web/me", get(web::user::me_page))
         .route("/web/search", get(web::user::search_page))
         .route("/web/messages", get(web::user::messages_page))
+        // 团队聊天只在共享 Web 应用内实现；web 前缀下刷新或直接打开链接时同样返回应用入口。
+        .route("/web/messages/chat", get(web::user::messages_page))
+        .route(
+            "/web/messages/chat/{conversation_id}",
+            get(web::user::messages_page),
+        )
         .route(
             "/web/time-management",
             get(web::user::time_management_page),

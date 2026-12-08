@@ -139,3 +139,11 @@ test('断网期间的消息在重连后自动补齐', async ({ page, browser, ba
   await expect(peerLog.getByText('离线期间第一条')).toHaveCount(1);
   await peer.context.close();
 });
+
+test('web 前缀下的聊天地址可直接打开与刷新', async ({ page }) => {
+  await loginAs(page, 'yuance_admin', 'Yuance@2026Dev!', '/web/messages/chat');
+  await expect(page).toHaveURL(/\/web\/messages\/chat$/u);
+  await expect(page.getByRole('complementary', { name: '会话列表' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('complementary', { name: '会话列表' })).toBeVisible();
+});

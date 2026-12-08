@@ -843,6 +843,8 @@ async fn retired_web_business_pages_share_one_app_entry() {
             "/web/me",
             "/web/search?q=release&page=2",
             "/web/messages?filter=unread&page=2",
+            "/web/messages/chat",
+            "/web/messages/chat/12",
             "/web/time-management",
             "/web/projects?status=in_progress",
             "/web/projects/YCE?tab=library",
