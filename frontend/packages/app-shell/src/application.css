@@ -887,6 +887,8 @@ h2 {
   padding: 14px 16px 16px;
 }
 
+/* 发布人放在第二行、关键词正下方；其余筛选项与按钮仍自动排满第一行。 */
+.work-item-filter-bar > .work-item-filter-reporter { grid-row: 2; grid-column: 1; min-width: 0; }
 .work-item-list-metrics { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: var(--yc-sp-16); }
 .work-list-panel { min-width: 0; overflow: visible; }
 .filter-shell { border-bottom: 1px solid var(--yc-line); background: var(--yc-panel-soft); }
@@ -896,6 +898,12 @@ h2 {
 .work-table-wrap { min-width: 0; max-width: 100%; overflow-x: auto; border-top: 1px solid var(--yc-line); }
 .work-item-table { min-width: 980px; }
 .work-item-table .work-item-row { display: table-row; }
+/* 列较多（含处理人、发布人、创建、更新）：单元格左右内边距收紧为 8px，1280 宽度下不出现横向滚动。 */
+.work-item-table { --yc-table-cell-px: 8px; }
+.work-item-table th:last-child,
+.work-item-table td:last-child { padding-right: 16px; }
+/* 人名列限宽，过长时省略，悬停 title 显示全名。 */
+.work-item-table .work-table-person { max-width: 96px; overflow: hidden; text-overflow: ellipsis; }
 .work-item-table .work-table-select { width: 54px; min-width: 54px; padding-right: 10px; padding-left: 10px; }
 .work-item-table td { white-space: nowrap; }
 .work-item-table .work-table-title { min-width: 140px; white-space: normal; }

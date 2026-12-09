@@ -92,6 +92,8 @@ pub async fn list_work_item_saved_views_for_user(
                     priority,
                     project_key: scope.project_key.clone(),
                     assignee_username,
+                    // 已保存视图暂不保存发布人筛选。
+                    reporter_username: String::new(),
                     cycle_id: cycle_id.map(|value| value.to_string()).unwrap_or_default(),
                     sort_by,
                 },
@@ -444,6 +446,7 @@ pub async fn list_project_work_items(
             String,
             String,
             String,
+            String,
         ),
     >(
         r#"
@@ -459,9 +462,11 @@ pub async fn list_project_work_items(
                 COALESCE(assignee.display_name, '') AS assignee_display_name,
                 COALESCE(wi.due_date, '') AS due_date,
                 wi.updated_at,
-                wi.created_at
+                wi.created_at,
+                COALESCE(NULLIF(wi.reporter_display_name_snapshot, ''), reporter.display_name, '') AS reporter_display_name
             FROM work_items wi
             JOIN projects p ON p.id = wi.project_id
+            LEFT JOIN users reporter ON reporter.id = wi.reporter_user_id
             LEFT JOIN users assignee ON assignee.id = wi.assignee_user_id
             WHERE wi.project_id = ?1
               AND (?2 IS NULL OR wi.item_type = ?2)
@@ -490,6 +495,7 @@ pub async fn list_project_work_items(
                 due_date,
                 updated_at,
                 created_at,
+                reporter_display_name,
             )| WorkItemSummary {
                 id,
                 item_key,
@@ -503,6 +509,7 @@ pub async fn list_project_work_items(
                 due_date,
                 updated_at,
                 created_at,
+                reporter_display_name,
             },
         )
         .collect())
@@ -561,9 +568,11 @@ pub async fn list_work_item_summaries_filtered_paginated(
                 COALESCE(assignee.display_name, '') AS assignee_display_name,
                 COALESCE(wi.due_date, '') AS due_date,
                 wi.updated_at,
-                wi.created_at
+                wi.created_at,
+                COALESCE(NULLIF(wi.reporter_display_name_snapshot, ''), reporter.display_name, '') AS reporter_display_name
             FROM work_items wi
             JOIN projects p ON p.id = wi.project_id
+            LEFT JOIN users reporter ON reporter.id = wi.reporter_user_id
             LEFT JOIN users assignee ON assignee.id = wi.assignee_user_id
             WHERE (?1 = '' OR wi.item_type = ?1)
               AND (
@@ -578,6 +587,7 @@ pub async fn list_work_item_summaries_filtered_paginated(
               AND (?4 = '' OR wi.priority = ?4)
               AND (?5 = '' OR p.project_key = ?5)
               AND (?6 = '' OR assignee.username = ?6)
+              AND (?10 = '' OR wi.reporter_user_id IN (SELECT id FROM users WHERE username = ?10))
               AND (?7 IS NULL OR wi.cycle_id = ?7)
               AND wi.deleted_at IS NULL
             ORDER BY {order_sql}
@@ -588,6 +598,7 @@ pub async fn list_work_item_summaries_filtered_paginated(
         _,
         (
             i64,
+            String,
             String,
             String,
             String,
@@ -610,6 +621,7 @@ pub async fn list_work_item_summaries_filtered_paginated(
     .bind(normalized.cycle_id)
     .bind(pagination.per_page)
     .bind(pagination.offset())
+    .bind(&normalized.reporter_username)
     .fetch_all(pool)
     .await?;
 
@@ -629,6 +641,7 @@ pub async fn list_work_item_summaries_filtered_paginated(
                 due_date,
                 updated_at,
                 created_at,
+                reporter_display_name,
             )| WorkItemSummary {
                 id,
                 item_key,
@@ -642,6 +655,7 @@ pub async fn list_work_item_summaries_filtered_paginated(
                 due_date,
                 updated_at,
                 created_at,
+                reporter_display_name,
             },
         )
         .collect();
@@ -722,9 +736,11 @@ pub async fn list_work_item_summaries_filtered_for_user_paginated(
                 COALESCE(assignee.display_name, '') AS assignee_display_name,
                 COALESCE(wi.due_date, '') AS due_date,
                 wi.updated_at,
-                wi.created_at
+                wi.created_at,
+                COALESCE(NULLIF(wi.reporter_display_name_snapshot, ''), reporter.display_name, '') AS reporter_display_name
             FROM work_items wi
             JOIN projects p ON p.id = wi.project_id
+            LEFT JOIN users reporter ON reporter.id = wi.reporter_user_id
             JOIN project_members pm ON pm.project_id = p.id
                 AND pm.user_id = ?1
             LEFT JOIN users assignee ON assignee.id = wi.assignee_user_id
@@ -741,6 +757,7 @@ pub async fn list_work_item_summaries_filtered_for_user_paginated(
               AND (?5 = '' OR wi.priority = ?5)
               AND (?6 = '' OR p.project_key = ?6)
               AND (?7 = '' OR assignee.username = ?7)
+              AND (?11 = '' OR wi.reporter_user_id IN (SELECT id FROM users WHERE username = ?11))
               AND (?8 IS NULL OR wi.cycle_id = ?8)
               AND wi.deleted_at IS NULL
             ORDER BY {order_sql}
@@ -751,6 +768,7 @@ pub async fn list_work_item_summaries_filtered_for_user_paginated(
         _,
         (
             i64,
+            String,
             String,
             String,
             String,
@@ -774,6 +792,7 @@ pub async fn list_work_item_summaries_filtered_for_user_paginated(
     .bind(normalized.cycle_id)
     .bind(pagination.per_page)
     .bind(pagination.offset())
+    .bind(&normalized.reporter_username)
     .fetch_all(pool)
     .await?;
 
@@ -793,6 +812,7 @@ pub async fn list_work_item_summaries_filtered_for_user_paginated(
                 due_date,
                 updated_at,
                 created_at,
+                reporter_display_name,
             )| WorkItemSummary {
                 id,
                 item_key,
@@ -806,6 +826,7 @@ pub async fn list_work_item_summaries_filtered_for_user_paginated(
                 due_date,
                 updated_at,
                 created_at,
+                reporter_display_name,
             },
         )
         .collect();
@@ -854,6 +875,7 @@ pub async fn work_item_list_stats_filtered_for_user(
           AND (?5 = '' OR wi.priority = ?5)
           AND (?6 = '' OR p.project_key = ?6)
           AND (?7 = '' OR assignee.username = ?7)
+          AND (?9 = '' OR wi.reporter_user_id IN (SELECT id FROM users WHERE username = ?9))
           AND (?8 IS NULL OR wi.cycle_id = ?8)
           AND wi.deleted_at IS NULL
         "#,
@@ -866,6 +888,7 @@ pub async fn work_item_list_stats_filtered_for_user(
     .bind(&normalized.project_key)
     .bind(&normalized.assignee_username)
     .bind(normalized.cycle_id)
+    .bind(&normalized.reporter_username)
     .fetch_one(pool)
     .await?;
 
@@ -897,6 +920,7 @@ pub async fn list_assigned_work_item_summaries(
             String,
             String,
             String,
+            String,
         ),
     >(
         r#"
@@ -912,9 +936,11 @@ pub async fn list_assigned_work_item_summaries(
                 COALESCE(u.display_name, '') AS assignee_display_name,
                 COALESCE(wi.due_date, '') AS due_date,
                 wi.updated_at,
-                wi.created_at
+                wi.created_at,
+                COALESCE(NULLIF(wi.reporter_display_name_snapshot, ''), reporter.display_name, '') AS reporter_display_name
             FROM work_items wi
             JOIN projects p ON p.id = wi.project_id
+            LEFT JOIN users reporter ON reporter.id = wi.reporter_user_id
             LEFT JOIN users u ON u.id = wi.assignee_user_id
             WHERE wi.assignee_user_id = ?1
               AND (?2 IS NULL OR wi.item_type = ?2)
@@ -943,6 +969,7 @@ pub async fn list_assigned_work_item_summaries(
                 due_date,
                 updated_at,
                 created_at,
+                reporter_display_name,
             )| WorkItemSummary {
                 id,
                 item_key,
@@ -956,6 +983,7 @@ pub async fn list_assigned_work_item_summaries(
                 due_date,
                 updated_at,
                 created_at,
+                reporter_display_name,
             },
         )
         .collect())
@@ -2297,6 +2325,10 @@ pub(super) fn normalize_work_item_filter(
         "" => String::new(),
         value => validate_username_ref(value)?,
     };
+    let reporter_username = match filter.reporter_username.trim() {
+        "" => String::new(),
+        value => validate_username_ref(value)?,
+    };
     let cycle_id = match filter.cycle_id.trim() {
         "" => None,
         value => Some(
@@ -2322,6 +2354,7 @@ pub(super) fn normalize_work_item_filter(
         priority,
         project_key,
         assignee_username,
+        reporter_username,
         cycle_id,
         sort_by,
     })
@@ -2350,6 +2383,7 @@ pub(super) async fn count_work_item_summaries_filtered(
           AND (?4 = '' OR wi.priority = ?4)
           AND (?5 = '' OR p.project_key = ?5)
           AND (?6 = '' OR assignee.username = ?6)
+          AND (?8 = '' OR wi.reporter_user_id IN (SELECT id FROM users WHERE username = ?8))
           AND (?7 IS NULL OR wi.cycle_id = ?7)
           AND wi.deleted_at IS NULL
         "#,
@@ -2361,6 +2395,7 @@ pub(super) async fn count_work_item_summaries_filtered(
     .bind(&normalized.project_key)
     .bind(&normalized.assignee_username)
     .bind(normalized.cycle_id)
+    .bind(&normalized.reporter_username)
     .fetch_one(pool)
     .await?)
 }
@@ -2393,6 +2428,7 @@ pub(super) async fn work_item_list_stats_filtered(
           AND (?4 = '' OR wi.priority = ?4)
           AND (?5 = '' OR p.project_key = ?5)
           AND (?6 = '' OR assignee.username = ?6)
+          AND (?8 = '' OR wi.reporter_user_id IN (SELECT id FROM users WHERE username = ?8))
           AND (?7 IS NULL OR wi.cycle_id = ?7)
           AND wi.deleted_at IS NULL
         "#,
@@ -2404,6 +2440,7 @@ pub(super) async fn work_item_list_stats_filtered(
     .bind(&normalized.project_key)
     .bind(&normalized.assignee_username)
     .bind(normalized.cycle_id)
+    .bind(&normalized.reporter_username)
     .fetch_one(pool)
     .await?;
 
@@ -2441,6 +2478,7 @@ pub(super) async fn count_work_item_summaries_filtered_for_user(
           AND (?5 = '' OR wi.priority = ?5)
           AND (?6 = '' OR p.project_key = ?6)
           AND (?7 = '' OR assignee.username = ?7)
+          AND (?9 = '' OR wi.reporter_user_id IN (SELECT id FROM users WHERE username = ?9))
           AND (?8 IS NULL OR wi.cycle_id = ?8)
           AND wi.deleted_at IS NULL
         "#,
@@ -2453,6 +2491,7 @@ pub(super) async fn count_work_item_summaries_filtered_for_user(
     .bind(&normalized.project_key)
     .bind(&normalized.assignee_username)
     .bind(normalized.cycle_id)
+    .bind(&normalized.reporter_username)
     .fetch_one(pool)
     .await?)
 }
@@ -2517,6 +2556,7 @@ pub(super) fn canonicalize_work_item_saved_view_filter(
         priority: normalized.priority,
         project_key: normalized.project_key,
         assignee_username: normalized.assignee_username,
+        reporter_username: normalized.reporter_username,
         cycle_id: normalized
             .cycle_id
             .map(|value| value.to_string())
@@ -2669,6 +2709,7 @@ pub(super) async fn get_work_item_saved_view_by_id(
             priority,
             project_key,
             assignee_username,
+            reporter_username: String::new(),
             cycle_id: cycle_id.map(|value| value.to_string()).unwrap_or_default(),
             sort_by,
         },

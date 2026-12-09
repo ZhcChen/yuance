@@ -146,6 +146,7 @@ pub async fn list_work_items(
                     priority: query.priority,
                     project_key: String::new(),
                     assignee_username: query.assignee_username,
+                    reporter_username: query.reporter_username,
                     cycle_id: query.cycle_id,
                     sort_by: query.sort,
                 },
@@ -185,6 +186,7 @@ pub async fn list_work_items(
             priority: query.priority,
             project_key,
             assignee_username: query.assignee_username,
+            reporter_username: query.reporter_username,
             cycle_id: query.cycle_id,
             sort_by: query.sort,
         },
@@ -253,6 +255,9 @@ pub async fn get_work_item_list_view(
     }
     if !query.assignee_username.trim().is_empty() {
         filter.assignee_username = query.assignee_username;
+    }
+    if !query.reporter_username.trim().is_empty() {
+        filter.reporter_username = query.reporter_username;
     }
     if !query.cycle_id.trim().is_empty() {
         filter.cycle_id = query.cycle_id;
@@ -384,6 +389,7 @@ pub async fn create_work_item_saved_view(
                 priority: payload.priority,
                 project_key: payload.project_key.clone(),
                 assignee_username: payload.assignee_username,
+                reporter_username: String::new(),
                 cycle_id: payload.cycle_id,
                 sort_by: payload.sort,
             },
@@ -2263,6 +2269,7 @@ pub(super) fn work_item_payload(item: projects::WorkItemSummary) -> WorkItemPayl
         due_date: item.due_date,
         updated_at: item.updated_at,
         created_at: item.created_at,
+        reporter: item.reporter_display_name,
     }
 }
 
@@ -2277,6 +2284,7 @@ pub(super) fn work_item_list_filter_payload(
         priority: filter.priority,
         project_key: filter.project_key,
         assignee_username: filter.assignee_username,
+        reporter_username: filter.reporter_username,
         cycle_id: filter.cycle_id,
         sort: if filter.sort_by.trim().is_empty() {
             "created_desc".to_string()

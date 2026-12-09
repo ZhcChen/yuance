@@ -356,6 +356,8 @@ pub struct WorkItemPayload {
     pub due_date: String,
     pub updated_at: String,
     pub created_at: String,
+    /// 发布人（创建时的显示名快照，缺失时取当前显示名）。
+    pub reporter: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -391,6 +393,7 @@ pub struct WorkItemListFilterPayload {
     pub priority: String,
     pub project_key: String,
     pub assignee_username: String,
+    pub reporter_username: String,
     pub cycle_id: String,
     pub sort: String,
 }
@@ -1123,6 +1126,8 @@ pub struct WorkItemQuery {
     project_key: String,
     #[serde(default)]
     assignee_username: String,
+    #[serde(default)]
+    reporter_username: String,
     #[serde(default)]
     cycle_id: String,
     #[serde(default)]

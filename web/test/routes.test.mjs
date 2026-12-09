@@ -86,6 +86,7 @@ test('parseAppRoute supports work item list filters and detail routes', () => {
       status: 'in_progress',
       priority: 'P0',
       assigneeUsername: 'admin',
+      reporterUsername: '',
       projectKey: '',
       cycleId: 7,
       sort: 'due_date_asc',

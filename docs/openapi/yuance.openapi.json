@@ -1090,6 +1090,14 @@
             }
           },
           {
+            "name": "reporter_username",
+            "in": "query",
+            "description": "按发布人（创建人）用户名筛选。",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "cycle_id",
             "in": "query",
             "schema": {
@@ -1157,6 +1165,7 @@
           {"name": "status", "in": "query", "schema": {"type": "string"}},
           {"name": "priority", "in": "query", "schema": {"type": "string", "enum": ["P0", "P1", "P2", "P3"]}},
           {"name": "assignee_username", "in": "query", "schema": {"type": "string"}},
+          {"name": "reporter_username", "in": "query", "description": "按发布人（创建人）用户名筛选。", "schema": {"type": "string"}},
           {"name": "cycle_id", "in": "query", "schema": {"type": "integer", "minimum": 1}},
           {"name": "sort", "in": "query", "schema": {"type": "string", "enum": ["updated_desc", "created_desc", "priority_desc", "due_date_asc"]}},
           {"$ref": "#/components/parameters/Page"},
@@ -2938,6 +2947,16 @@
           "assignee": {
             "type": "string"
           },
+          "reporter": {
+            "type": "string",
+            "description": "发布人显示名（创建时快照，缺失时取当前显示名）。"
+          },
+          "due_date": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
           "updated_at": {
             "type": "string"
           }
@@ -2965,7 +2984,7 @@
       "WorkItemListFilter": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["item_type", "q", "status", "priority", "project_key", "assignee_username", "cycle_id", "sort"],
+        "required": ["item_type", "q", "status", "priority", "project_key", "assignee_username", "reporter_username", "cycle_id", "sort"],
         "properties": {
           "item_type": {"type": "string", "enum": ["requirement", "task", "bug"]},
           "q": {"type": "string"},
@@ -2973,6 +2992,7 @@
           "priority": {"type": "string"},
           "project_key": {"type": "string"},
           "assignee_username": {"type": "string"},
+          "reporter_username": {"type": "string", "description": "发布人筛选；已保存视图暂不保存该项，返回空字符串。"},
           "cycle_id": {"type": "string"},
           "sort": {"type": "string", "enum": ["updated_desc", "created_desc", "priority_desc", "due_date_asc"]}
         }

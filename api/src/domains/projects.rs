@@ -150,6 +150,7 @@ pub struct WorkItemSummary {
     pub due_date: String,
     pub updated_at: String,
     pub created_at: String,
+    pub reporter_display_name: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -360,6 +361,7 @@ pub struct WorkItemListFilter {
     pub priority: String,
     pub project_key: String,
     pub assignee_username: String,
+    pub reporter_username: String,
     pub cycle_id: String,
     pub sort_by: String,
 }
@@ -434,6 +436,7 @@ struct NormalizedWorkItemFilter {
     priority: String,
     project_key: String,
     assignee_username: String,
+    reporter_username: String,
     cycle_id: Option<i64>,
     sort_by: String,
 }

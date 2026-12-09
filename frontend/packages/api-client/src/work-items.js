@@ -5,7 +5,7 @@ import { attachmentPreviewFromPayload } from './attachment-preview.js';
 /** @typedef {{ method?: string, headers?: Record<string, string>, body?: string }} ApiRequestOptions */
 /** @typedef {(url: string, options?: ApiRequestOptions) => Promise<any>} ApiRequest */
 /** @typedef {() => Promise<void>} PrepareWrite */
-/** @typedef {{ key: string, item_type: string, title: string, status: string, priority: string, project_key: string, project_name: string, assignee: string, due_date: string, updated_at: string, created_at?: string }} WorkItemSummary */
+/** @typedef {{ key: string, item_type: string, title: string, status: string, priority: string, project_key: string, project_name: string, assignee: string, due_date: string, updated_at: string, created_at?: string, reporter?: string }} WorkItemSummary */
 /** @typedef {{ key: string, item_type: string, title: string, description: string, status: string, priority: string, project_key: string, project_name: string, parent_item_key: string, parent_title: string, assignee_username: string, assignee: string, reporter: string, reporter_username: string, due_date: string, created_at: string, updated_at: string, deleted_at: string }} WorkItemDetail */
 /** @typedef {{ id: number, parent_comment_id: number | null, parent_author: string, body: string, body_format: string, author: string, author_username: string, created_at: string, updated_at: string, is_flow: boolean, is_draft: boolean }} WorkItemComment */
 /** @typedef {{ id: number, filename: string, content_type: string, byte_size: number, status: string, created_by: string, created_at: string }} Attachment */
@@ -70,9 +70,9 @@ import { attachmentPreviewFromPayload } from './attachment-preview.js';
  * @property {(projectKey: string, attachmentId: number, query?: SignedUrlOptions) => Promise<AttachmentSignedUrl>} getWorkItemDraftAttachmentDownloadUrl
  * @property {(projectKey: string, attachmentId: number) => Promise<Attachment>} deleteWorkItemDraftAttachment
  */
-/** @typedef {{ itemType?: string, q?: string, status?: string, priority?: string, assigneeUsername?: string, projectKey?: string, cycleId?: number, sort?: string, page?: number, perPage?: number }} WorkItemListQuery */
+/** @typedef {{ itemType?: string, q?: string, status?: string, priority?: string, assigneeUsername?: string, reporterUsername?: string, projectKey?: string, cycleId?: number, sort?: string, page?: number, perPage?: number }} WorkItemListQuery */
 /** @typedef {{ page: number, per_page: number, total_items: number, total_pages: number }} Pagination */
-/** @typedef {{ item_type: string, q: string, status: string, priority: string, project_key: string, assignee_username: string, cycle_id: string, sort: string }} WorkItemListFilter */
+/** @typedef {{ item_type: string, q: string, status: string, priority: string, project_key: string, assignee_username: string, reporter_username?: string, cycle_id: string, sort: string }} WorkItemListFilter */
 /** @typedef {{ id: number, name: string, filters: WorkItemListFilter, per_page: number, is_default: boolean }} WorkItemSavedView */
 /** @typedef {{ projectKey: string, itemType: string, name: string, q?: string, status?: string, priority?: string, assigneeUsername?: string, cycleId?: string, sort?: string, perPage: number, isDefault?: boolean }} WorkItemSavedViewCreatePayload */
 /** @typedef {{ items: WorkItemSummary[], pagination: Pagination, summary: { total_items: number, active_items: number, high_priority_items: number, completed_items: number }, filters: WorkItemListFilter, assignees: { username: string, display_name: string }[], cycles: { id: number, name: string, is_closed: boolean }[], parent_options: { key: string, title: string }[], saved_views: WorkItemSavedView[], can_manage_work_items: boolean }} WorkItemListView */
@@ -263,6 +263,7 @@ function workItemListSearchParams(query) {
   if (typeof query.status === 'string' && query.status.trim()) params.set('status', query.status.trim());
   if (typeof query.priority === 'string' && query.priority.trim()) params.set('priority', query.priority.trim().toUpperCase());
   if (typeof query.assigneeUsername === 'string' && query.assigneeUsername.trim()) params.set('assignee_username', query.assigneeUsername.trim());
+  if (typeof query.reporterUsername === 'string' && query.reporterUsername.trim()) params.set('reporter_username', query.reporterUsername.trim());
   if (typeof query.projectKey === 'string' && query.projectKey.trim()) params.set('project_key', query.projectKey.trim().toUpperCase());
   if (typeof query.cycleId === 'number' && Number.isInteger(query.cycleId) && query.cycleId > 0) params.set('cycle_id', String(query.cycleId));
   if (typeof query.sort === 'string' && query.sort.trim()) params.set('sort', query.sort.trim());
@@ -278,7 +279,7 @@ function workItemListSearchParams(query) {
 export function createWorkItemClient({ request, prepareWrite }) {
   return {
     /**
-     * @param {{ itemType?: string, q?: string, status?: string, priority?: string, assigneeUsername?: string, projectKey?: string, cycleId?: number, sort?: string, page?: number, perPage?: number }} [query]
+     * @param {{ itemType?: string, q?: string, status?: string, priority?: string, assigneeUsername?: string, reporterUsername?: string, projectKey?: string, cycleId?: number, sort?: string, page?: number, perPage?: number }} [query]
      */
     getWorkItems(query = {}) {
       const params = new URLSearchParams();
@@ -296,6 +297,9 @@ export function createWorkItemClient({ request, prepareWrite }) {
       }
       if (typeof query.assigneeUsername === 'string' && query.assigneeUsername.trim()) {
         params.set('assignee_username', query.assigneeUsername.trim());
+      }
+      if (typeof query.reporterUsername === 'string' && query.reporterUsername.trim()) {
+        params.set('reporter_username', query.reporterUsername.trim());
       }
       if (typeof query.projectKey === 'string' && query.projectKey.trim()) {
         params.set('project_key', query.projectKey.trim().toUpperCase());

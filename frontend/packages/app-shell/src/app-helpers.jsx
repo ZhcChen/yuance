@@ -249,7 +249,7 @@ export function projectResourceFilterSummary(filters) {
 /**
  * 工作项列表：把当前筛选条件整理成一句可读的摘要。
  *
- * @param {{ q?: string, status?: string, priority?: string, assignee_username?: string, cycle_id?: string } | null | undefined} filters
+ * @param {{ q?: string, status?: string, priority?: string, assignee_username?: string, reporter_username?: string, cycle_id?: string } | null | undefined} filters
  * @param {{ q?: string, status?: string, priority?: string, assigneeUsername?: string, cycleId?: number | null } | null | undefined} route
  */
 export function workItemFilterSummary(filters, route) {
@@ -261,6 +261,7 @@ export function workItemFilterSummary(filters, route) {
   const priority = filters?.priority || route?.priority || '';
   if (priority) parts.push(`优先级：${priority.toUpperCase()}`);
   if (filters?.assignee_username) parts.push(`处理人：${filters.assignee_username}`);
+  if (filters?.reporter_username) parts.push(`发布人：${filters.reporter_username}`);
   if (filters?.cycle_id) parts.push(`周期：${filters.cycle_id}`);
   return parts.length ? parts.join(' · ') : '未设置筛选条件';
 }

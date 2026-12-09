@@ -474,9 +474,12 @@ status=open|in_progress|done|resolved|verified|closed|cancelled
 priority=P0|P1|P2|P3
 project_key=YCE
 assignee_username=zhangsan
+reporter_username=lisi
 page=1
 per_page=20
 ```
+
+`reporter_username` 按发布人（创建人）筛选；列表项返回 `reporter`（发布人显示名）。已保存视图暂不保存发布人筛选。
 
 `work-item-list-view` 原子返回列表结果、筛选候选、保存视图和当前默认视图；`work-item-detail-view` 原子返回详情、流转、评论、附件和服务端计算的可执行能力。批量接口只接受受控动作和当前选择范围，保存视图接口负责创建、重命名、删除及设置默认视图。
 

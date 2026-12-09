@@ -382,6 +382,7 @@ import {
  * @property {string} due_date
  * @property {string} updated_at
  * @property {string} [created_at]
+ * @property {string} [reporter]
  */
 
 /**
@@ -389,7 +390,7 @@ import {
  * @property {AppWorkItem[]} items
  * @property {{ page: number, per_page: number, total_items: number, total_pages: number }} pagination
  * @property {{ total_items: number, active_items: number, high_priority_items: number, completed_items: number }} summary
- * @property {{ item_type: string, q: string, status: string, priority: string, project_key: string, assignee_username: string, cycle_id: string, sort: string }} filters
+ * @property {{ item_type: string, q: string, status: string, priority: string, project_key: string, assignee_username: string, reporter_username?: string, cycle_id: string, sort: string }} filters
  * @property {{ username: string, display_name: string }[]} assignees
  * @property {{ id: number, name: string, is_closed: boolean }[]} cycles
  * @property {{ key: string, title: string }[]} parent_options
@@ -827,7 +828,7 @@ export function SharedApp({ services }) {
       || (currentProject?.key === workItemListProjectKey ? currentProject : { key: workItemListProjectKey, name: workItemListProjectKey })
     : null;
   const workItemSelectionScope = workItemListRoute
-    ? [workItemListRoute.itemType, workItemListRoute.projectKey || currentProject?.key || '', workItemListRoute.q, workItemListRoute.status, workItemListRoute.priority, workItemListRoute.assigneeUsername, workItemListRoute.cycleId, workItemListRoute.sort, workItemListRoute.perPage].join('|')
+    ? [workItemListRoute.itemType, workItemListRoute.projectKey || currentProject?.key || '', workItemListRoute.q, workItemListRoute.status, workItemListRoute.priority, workItemListRoute.assigneeUsername, workItemListRoute.reporterUsername, workItemListRoute.cycleId, workItemListRoute.sort, workItemListRoute.perPage].join('|')
     : '';
   const workItemDetailRoute = route.id === 'work-item-detail' ? route : null;
   const workItemOwner = workItemOwnerForRoute(route);
@@ -836,6 +837,7 @@ export function SharedApp({ services }) {
     status: workItemListRoute?.status || '',
     priority: workItemListRoute?.priority || '',
     assigneeUsername: workItemListRoute?.assigneeUsername || '',
+    reporterUsername: workItemListRoute?.reporterUsername || '',
     projectKey: currentProject?.key || '',
     sort: workItemListRoute?.sort || '',
     perPage: workItemListRoute?.perPage || '',
@@ -1270,6 +1272,7 @@ export function SharedApp({ services }) {
             status: targetRoute.status,
             priority: targetRoute.priority,
             assigneeUsername: targetRoute.assigneeUsername,
+            reporterUsername: targetRoute.reporterUsername,
             projectKey: targetRoute.projectKey,
             cycleId: targetRoute.cycleId,
             sort: targetRoute.sort,
@@ -3224,6 +3227,7 @@ export function SharedApp({ services }) {
           status: currentRoute.status,
           priority: currentRoute.priority,
           assigneeUsername: currentRoute.assigneeUsername,
+          reporterUsername: currentRoute.reporterUsername,
           projectKey: project.key,
           sort: currentRoute.sort,
           perPage: currentRoute.perPage,
@@ -4639,6 +4643,7 @@ export function SharedApp({ services }) {
         status: runtime.readFormValue(event.currentTarget, 'status'),
         priority: runtime.readFormValue(event.currentTarget, 'priority'),
         assigneeUsername: runtime.readFormValue(event.currentTarget, 'assignee_username'),
+        reporterUsername: runtime.readFormValue(event.currentTarget, 'reporter_username'),
         projectKey: workItemListRoute.projectKey,
         cycleId: Number.parseInt(runtime.readFormValue(event.currentTarget, 'cycle_id'), 10) || 0,
         sort: runtime.readFormValue(event.currentTarget, 'sort'),
@@ -4871,6 +4876,7 @@ export function SharedApp({ services }) {
         status: workItemListRoute.status,
         priority: workItemListRoute.priority,
         assigneeUsername: workItemListRoute.assigneeUsername,
+        reporterUsername: workItemListRoute.reporterUsername,
         projectKey: workItemListRoute.projectKey,
         cycleId: workItemListRoute.cycleId,
         sort: workItemListRoute.sort,
@@ -4895,6 +4901,7 @@ export function SharedApp({ services }) {
         status: workItemListRoute.status,
         priority: workItemListRoute.priority,
         assigneeUsername: workItemListRoute.assigneeUsername,
+        reporterUsername: workItemListRoute.reporterUsername,
         projectKey: workItemListRoute.projectKey,
         cycleId: workItemListRoute.cycleId,
         sort: workItemListRoute.sort,
@@ -5173,6 +5180,14 @@ export function SharedApp({ services }) {
                     {(workItemPage?.assignees || []).map((assignee) => <option key={assignee.username} value={assignee.username}>{assignee.display_name} · {assignee.username}</option>)}
                   </Select>
                 </FilterField>
+                <div className="work-item-filter-reporter">
+                  <FilterField id="work-item-filter-reporter" label="发布人">
+                    <Select name="reporter_username" defaultValue={workItemPage?.filters.reporter_username ?? route.reporterUsername}>
+                      <option value="">全部发布人</option>
+                      {(workItemPage?.assignees || []).map((member) => <option key={member.username} value={member.username}>{member.display_name} · {member.username}</option>)}
+                    </Select>
+                  </FilterField>
+                </div>
                 <FilterField id="work-item-filter-cycle" label="周期">
                   <Select name="cycle_id" defaultValue={workItemPage?.filters.cycle_id || route.cycleId || ''}>
                     <option value="">全部周期</option>
@@ -5209,14 +5224,14 @@ export function SharedApp({ services }) {
                     {workItemSelection.size ? <Button variant="secondary" disabled={workItemBatchSubmitting} onClick={() => setWorkItemSelection(new Set())}>清空选择</Button> : null}
                   </div> : null}
                   {workItemBatchError ? <Feedback tone="danger" title="部分工作项未更新">{workItemBatchError}</Feedback> : null}
-                  <div ref={workTableRef} className="yc-table-wrap work-table-wrap yc-overlay-scroll-target"><table className="yc-table work-item-table" aria-label={route.title}><thead><tr>{workItemPage.can_manage_work_items ? <th className="work-table-select"><span className="visually-hidden">选择</span></th> : null}<th>编号</th><th className="work-table-title">标题</th><th>状态</th><th>优先级</th><th>处理人</th><th>截止</th><th className="work-table-time">创建</th><th className="work-table-time">更新</th><th className="work-table-actions">操作</th></tr></thead><tbody>{workItemPage.items.map((item) => { const detailPath = buildWorkItemDetailPath({ owner: workItemOwner, itemKey: item.key }); return <tr key={item.key} className="work-item-row">{workItemPage.can_manage_work_items ? <td className="work-table-select"><input className="work-item-selection-checkbox" type="checkbox" aria-label={`选择 ${item.key}`} checked={workItemSelection.has(item.key)} onChange={(event) => toggleWorkItemSelection(item.key, event.target.checked)} /></td> : null}<td><div className="work-table-key"><Badge>{workItemTypeLabel(item.item_type)}</Badge><code>{item.key}</code></div></td><td className="work-table-title"><a className="work-table-title-link" href={detailPath} onClick={(event) => handleNavigate(event, detailPath, `已打开 ${item.key}。`)}>{item.title}</a></td><td><StatusPill tone={workItemStatusPillTone(item.status)}>{workItemStatusLabel(item.status)}</StatusPill></td><td><PriorityBadge priority={item.priority} /></td><td>{item.assignee || '未分配'}</td><td className="work-table-muted">{item.due_date || '—'}</td><td className="work-table-muted work-table-time">{item.created_at ? formatTimestamp(item.created_at) : '—'}</td><td className="work-table-muted work-table-time">{formatTimestamp(item.updated_at)}</td><td className="work-table-actions"><a className="yc-button yc-button-secondary yc-button-sm" href={detailPath} onClick={(event) => handleNavigate(event, detailPath, `已打开 ${item.key}。`)}>打开详情</a></td></tr>; })}</tbody></table></div>{workTableScrollbar.scrollbar}
+                  <div ref={workTableRef} className="yc-table-wrap work-table-wrap yc-overlay-scroll-target"><table className="yc-table work-item-table" aria-label={route.title}><thead><tr>{workItemPage.can_manage_work_items ? <th className="work-table-select"><span className="visually-hidden">选择</span></th> : null}<th>编号</th><th className="work-table-title">标题</th><th>状态</th><th>优先级</th><th className="work-table-person">处理人</th><th className="work-table-person">发布人</th><th>截止</th><th className="work-table-time">创建</th><th className="work-table-time">更新</th><th className="work-table-actions">操作</th></tr></thead><tbody>{workItemPage.items.map((item) => { const detailPath = buildWorkItemDetailPath({ owner: workItemOwner, itemKey: item.key }); return <tr key={item.key} className="work-item-row">{workItemPage.can_manage_work_items ? <td className="work-table-select"><input className="work-item-selection-checkbox" type="checkbox" aria-label={`选择 ${item.key}`} checked={workItemSelection.has(item.key)} onChange={(event) => toggleWorkItemSelection(item.key, event.target.checked)} /></td> : null}<td><div className="work-table-key"><Badge>{workItemTypeLabel(item.item_type)}</Badge><code>{item.key}</code></div></td><td className="work-table-title"><a className="work-table-title-link" href={detailPath} onClick={(event) => handleNavigate(event, detailPath, `已打开 ${item.key}。`)}>{item.title}</a></td><td><StatusPill tone={workItemStatusPillTone(item.status)}>{workItemStatusLabel(item.status)}</StatusPill></td><td><PriorityBadge priority={item.priority} /></td><td className="work-table-person" title={item.assignee || '未分配'}>{item.assignee || '未分配'}</td><td className="work-table-person" title={item.reporter || ''}>{item.reporter || '—'}</td><td className="work-table-muted">{item.due_date || '—'}</td><td className="work-table-muted work-table-time">{item.created_at ? formatTimestamp(item.created_at) : '—'}</td><td className="work-table-muted work-table-time">{formatTimestamp(item.updated_at)}</td><td className="work-table-actions"><a className="yc-button yc-button-secondary yc-button-sm" href={detailPath} onClick={(event) => handleNavigate(event, detailPath, `已打开 ${item.key}。`)}>打开详情</a></td></tr>; })}</tbody></table></div>{workTableScrollbar.scrollbar}
 
                   <div className="work-item-list-pager">
                     <Pagination ariaLabel="工作项分页" page={workItemPage.pagination.page} totalPages={workItemPage.pagination.total_pages} totalItems={workItemPage.pagination.total_items} rangeLabel={`当前显示 ${workItemRangeStart}-${workItemRangeEnd}`} pageSize={workItemPage.pagination.per_page} onPageSizeChange={changeWorkItemPageSize} onPageChange={changeWorkItemPage} />
                   </div>
                 </>
               ) : (
-                (route.q || route.status || route.priority || route.assigneeUsername || route.cycleId) ? (
+                (route.q || route.status || route.priority || route.assigneeUsername || route.reporterUsername || route.cycleId) ? (
                   <EmptyState icon={<Icon name="inbox" />} title={`没有匹配的${workItemTypeLabel(route.itemType)}`} description="当前筛选条件下没有匹配项，可以调整筛选条件或清除筛选后查看。" action={<Button variant="secondary" onClick={resetWorkItemFilters}>清除筛选</Button>} />
                 ) : (
                   <EmptyState icon={<Icon name="inbox" />} title={`暂无${workItemTypeLabel(route.itemType)}`} description={workItemPage?.can_manage_work_items ? `这个项目还没有${workItemTypeLabel(route.itemType)}，新建后会显示在这里。` : `这个项目还没有${workItemTypeLabel(route.itemType)}。`} action={workItemPage?.can_manage_work_items ? <Button onClick={openWorkItemCreate}>{workItemCreateLabel(route.itemType)}</Button> : null} />
